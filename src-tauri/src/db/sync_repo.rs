@@ -117,7 +117,8 @@ pub fn split_error_summary(summary: Option<&str>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-const BINDING_SELECT: &str = "SELECT b.project_id, p.name AS project_name, b.provider, b.server_name,
+const BINDING_SELECT: &str =
+    "SELECT b.project_id, p.name AS project_name, b.provider, b.server_name,
         b.remote_base_id, b.remote_table_id, b.remote_view_id, b.created_at, b.updated_at
      FROM project_sync_bindings b
      JOIN projects p ON p.id = b.project_id";
@@ -447,7 +448,10 @@ mod tests {
             assert_eq!(r1.status, "partial");
             assert_eq!(r1.skipped, 7);
             assert_eq!(r1.finished_at.as_deref(), Some("2026-01-01T10:05:00Z"));
-            assert_eq!(split_error_summary(r1.error_summary.as_deref()), vec!["e1", "e2"]);
+            assert_eq!(
+                split_error_summary(r1.error_summary.as_deref()),
+                vec!["e1", "e2"]
+            );
             assert!(split_error_summary(None).is_empty());
             Ok(())
         })

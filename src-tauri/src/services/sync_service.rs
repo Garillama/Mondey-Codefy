@@ -64,13 +64,12 @@ pub fn list_mcp_servers() -> Result<Vec<McpServerSummaryDto>, AppError> {
 pub fn check_mcp_server(server_name: &str) -> Result<McpServerCheckDto, AppError> {
     let cfg = load_mcp_config()?;
     let name = server_name.trim();
-    let server = cfg
-        .servers
-        .iter()
-        .find(|s| s.name == name)
-        .ok_or_else(|| {
-            AppError::mcp_config(format!("No se encontró el servidor MCP \"{}\".", server_name))
-        })?;
+    let server = cfg.servers.iter().find(|s| s.name == name).ok_or_else(|| {
+        AppError::mcp_config(format!(
+            "No se encontró el servidor MCP \"{}\".",
+            server_name
+        ))
+    })?;
 
     let attempt = (|| -> Result<McpServerCheckDto, AppError> {
         let mut client = McpClient::from_server(server, cfg.redactor.clone())?;
@@ -180,7 +179,9 @@ pub fn sync_project_tasks(
 ) -> Result<SyncRunSummaryDto, AppError> {
     let direction = input.direction.as_str();
     if !matches!(direction, "pull" | "push" | "both") {
-        return Err(AppError::validation("Dirección de sincronización inválida."));
+        return Err(AppError::validation(
+            "Dirección de sincronización inválida.",
+        ));
     }
 
     let binding = db.with_conn(|conn| {
@@ -414,10 +415,8 @@ fn run_pull(
                 Ok(m) => m,
                 Err(msg) => {
                     c.skipped += 1;
-                    c.errors.push(redactor.redact(&format!(
-                        "Registro remoto {}: {}",
-                        record.id, msg
-                    )));
+                    c.errors
+                        .push(redactor.redact(&format!("Registro remoto {}: {}", record.id, msg)));
                     continue;
                 }
             };
@@ -436,8 +435,16 @@ fn run_pull(
                     status: mapped.status,
                     priority: mapped.priority,
                     scheduled_date: mapped.scheduled_date,
-                    start_time: if keep_times { prev.start_time.clone() } else { None },
-                    end_time: if keep_times { prev.end_time.clone() } else { None },
+                    start_time: if keep_times {
+                        prev.start_time.clone()
+                    } else {
+                        None
+                    },
+                    end_time: if keep_times {
+                        prev.end_time.clone()
+                    } else {
+                        None
+                    },
                     external_source: Some(PROVIDER_TEABLE.to_string()),
                     external_id: Some(record.id.clone()),
                     completed_at: if done {
@@ -455,10 +462,9 @@ fn run_pull(
                             by_external.insert(record.id.clone(), fresh);
                         }
                     }
-                    Err(e) => c.errors.push(redactor.redact(&format!(
-                        "Registro remoto {}: {}",
-                        record.id, e
-                    ))),
+                    Err(e) => c
+                        .errors
+                        .push(redactor.redact(&format!("Registro remoto {}: {}", record.id, e))),
                 }
             } else {
                 let new_task = TaskRecord {
@@ -485,10 +491,9 @@ fn run_pull(
                             by_external.insert(record.id.clone(), fresh);
                         }
                     }
-                    Err(e) => c.errors.push(redactor.redact(&format!(
-                        "Registro remoto {}: {}",
-                        record.id, e
-                    ))),
+                    Err(e) => c
+                        .errors
+                        .push(redactor.redact(&format!("Registro remoto {}: {}", record.id, e))),
                 }
             }
         }
@@ -554,7 +559,10 @@ mod tests {
         let calls: Calls = Rc::new(RefCell::new(Vec::new()));
         let mut responses: HashMap<String, VecDeque<Result<Value, AppError>>> = HashMap::new();
         for (tool, resp) in script {
-            responses.entry(tool.to_string()).or_default().push_back(resp);
+            responses
+                .entry(tool.to_string())
+                .or_default()
+                .push_back(resp);
         }
         let transport = ScriptedTransport {
             responses,
@@ -650,15 +658,21 @@ mod tests {
             Some("2026-03-10"),
             Some(("09:00", "10:00")),
         );
-        let (mut cl, calls) = client(vec![("teable_get_records", tool_ok(json!({ "records": [
-            { "id": "rec_new", "fields": { "Elemento": "Nueva", "Estadoo": "Hecho",
-              "Prioridad": "Alta", "fecha de entrega": "2026-04-01" } },
-            { "id": "rec_old", "fields": { "Elemento": "Renombrada", "Estadoo": "En proceso",
-              "fecha de entrega": "2026-03-10T00:00:00.000Z" } }
-        ]})))]);
+        let (mut cl, calls) = client(vec![(
+            "teable_get_records",
+            tool_ok(json!({ "records": [
+                { "id": "rec_new", "fields": { "Elemento": "Nueva", "Estadoo": "Hecho",
+                  "Prioridad": "Alta", "fecha de entrega": "2026-04-01" } },
+                { "id": "rec_old", "fields": { "Elemento": "Renombrada", "Estadoo": "En proceso",
+                  "fecha de entrega": "2026-03-10T00:00:00.000Z" } }
+            ]})),
+        )]);
         let run = execute_sync(&db, &binding, "pull", &mut cl, &redactor()).unwrap();
         assert_eq!(run.status, "success");
-        assert_eq!((run.pulled, run.created_local, run.updated_local), (2, 1, 1));
+        assert_eq!(
+            (run.pulled, run.created_local, run.updated_local),
+            (2, 1, 1)
+        );
         assert_eq!(run.skipped, 0);
 
         let args = calls.borrow()[0].1.clone();
@@ -701,9 +715,12 @@ mod tests {
             Some("2026-03-10"),
             Some(("09:00", "10:00")),
         );
-        let (mut cl, _) = client(vec![("teable_get_records", tool_ok(json!([
-            { "id": "rec1", "fields": { "Elemento": "T", "fecha de entrega": "2026-03-11" } }
-        ])))]);
+        let (mut cl, _) = client(vec![(
+            "teable_get_records",
+            tool_ok(json!([
+                { "id": "rec1", "fields": { "Elemento": "T", "fecha de entrega": "2026-03-11" } }
+            ])),
+        )]);
         let run = execute_sync(&db, &binding, "pull", &mut cl, &redactor()).unwrap();
         assert_eq!(run.updated_local, 1);
         let t = get(&db, &id);
@@ -716,10 +733,13 @@ mod tests {
         let db = AppDatabase::open_in_memory().unwrap();
         let (pid, _d) = make_project(&db, "P");
         let binding = bind(&db, &pid);
-        let (mut cl, _) = client(vec![("teable_get_records", tool_ok(json!({ "records": [
-            { "id": "rec_bad", "fields": { "Estadoo": "Hecho", "fecha de entrega": "no-es-fecha" } },
-            { "id": "rec_ok", "fields": { "Elemento": "Válida", "fecha de entrega": "xx" } }
-        ]})))]);
+        let (mut cl, _) = client(vec![(
+            "teable_get_records",
+            tool_ok(json!({ "records": [
+                { "id": "rec_bad", "fields": { "Estadoo": "Hecho", "fecha de entrega": "no-es-fecha" } },
+                { "id": "rec_ok", "fields": { "Elemento": "Válida", "fecha de entrega": "xx" } }
+            ]})),
+        )]);
         let run = execute_sync(&db, &binding, "pull", &mut cl, &redactor()).unwrap();
         assert_eq!((run.pulled, run.skipped, run.created_local), (2, 1, 1));
         assert!(run.error_count >= 1);
@@ -738,7 +758,10 @@ mod tests {
         let new_id = insert_local(&db, &pid, "Local nueva", None, None, None);
         let linked = insert_local(&db, &pid, "Ya vinculada", Some("rec9"), None, None);
         let (mut cl, calls) = client(vec![
-            ("teable_create_records", tool_ok(json!({ "records": [{ "id": "rec_created" }] }))),
+            (
+                "teable_create_records",
+                tool_ok(json!({ "records": [{ "id": "rec_created" }] })),
+            ),
             ("teable_update_records", tool_ok(json!({}))),
         ]);
         let run = execute_sync(&db, &binding, "push", &mut cl, &redactor()).unwrap();
@@ -748,10 +771,16 @@ mod tests {
             (2, 1, 1)
         );
         let calls = calls.borrow();
-        let create = calls.iter().find(|c| c.0 == "teable_create_records").unwrap();
+        let create = calls
+            .iter()
+            .find(|c| c.0 == "teable_create_records")
+            .unwrap();
         assert_eq!(create.1["tableId"], "tbl1");
         assert_eq!(create.1["records"][0]["fields"]["Elemento"], "Local nueva");
-        let update = calls.iter().find(|c| c.0 == "teable_update_records").unwrap();
+        let update = calls
+            .iter()
+            .find(|c| c.0 == "teable_update_records")
+            .unwrap();
         assert_eq!(update.1["records"][0]["id"], "rec9");
         assert_eq!(update.1["records"][0]["fields"]["Elemento"], "Ya vinculada");
         assert_eq!(
@@ -770,8 +799,14 @@ mod tests {
         let a = insert_local(&db, &pid, "A", None, None, None);
         let b = insert_local(&db, &pid, "B", None, None, None);
         let (mut cl, _) = client(vec![
-            ("teable_create_records", Err(AppError::mcp_connection(format!("fallo con {SECRET}")))),
-            ("teable_create_records", tool_ok(json!({ "records": [{ "id": "rec_b" }] }))),
+            (
+                "teable_create_records",
+                Err(AppError::mcp_connection(format!("fallo con {SECRET}"))),
+            ),
+            (
+                "teable_create_records",
+                tool_ok(json!({ "records": [{ "id": "rec_b" }] })),
+            ),
         ]);
         let run = execute_sync(&db, &binding, "push", &mut cl, &redactor()).unwrap();
         assert_eq!(run.status, "partial");
@@ -798,7 +833,10 @@ mod tests {
         let (pid, _d) = make_project(&db, "P");
         let binding = bind(&db, &pid);
         let id = insert_local(&db, &pid, "A", None, None, None);
-        let (mut cl, _) = client(vec![("teable_create_records", tool_ok(json!({ "ok": true })))]);
+        let (mut cl, _) = client(vec![(
+            "teable_create_records",
+            tool_ok(json!({ "ok": true })),
+        )]);
         let run = execute_sync(&db, &binding, "push", &mut cl, &redactor()).unwrap();
         assert_eq!((run.pushed, run.created_remote, run.error_count), (0, 0, 1));
         assert_eq!(run.status, "error");
@@ -812,18 +850,27 @@ mod tests {
         let binding = bind(&db, &pid);
         insert_local(&db, &pid, "Local", None, None, None);
         let (mut cl, calls) = client(vec![
-            ("teable_create_records", tool_ok(json!({ "records": [{ "id": "rec_l" }] }))),
-            ("teable_get_records", tool_ok(json!({ "records": [
-                { "id": "rec_l", "fields": { "Elemento": "Local" } },
-                { "id": "rec_r", "fields": { "Elemento": "Remota" } }
-            ]}))),
+            (
+                "teable_create_records",
+                tool_ok(json!({ "records": [{ "id": "rec_l" }] })),
+            ),
+            (
+                "teable_get_records",
+                tool_ok(json!({ "records": [
+                    { "id": "rec_l", "fields": { "Elemento": "Local" } },
+                    { "id": "rec_r", "fields": { "Elemento": "Remota" } }
+                ]})),
+            ),
         ]);
         let run = execute_sync(&db, &binding, "both", &mut cl, &redactor()).unwrap();
         let order: Vec<String> = calls.borrow().iter().map(|c| c.0.clone()).collect();
         assert_eq!(order, ["teable_create_records", "teable_get_records"]);
         assert_eq!(run.status, "success");
         assert_eq!((run.pushed, run.created_remote), (1, 1));
-        assert_eq!((run.pulled, run.updated_local, run.created_local), (2, 1, 1));
+        assert_eq!(
+            (run.pulled, run.updated_local, run.created_local),
+            (2, 1, 1)
+        );
         assert_eq!(run.direction, "both");
     }
 

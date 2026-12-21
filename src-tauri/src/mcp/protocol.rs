@@ -113,7 +113,9 @@ pub fn parse_tool_call_result(result: &Value) -> Result<Value, AppError> {
         ));
     }
     match text {
-        Some(t) => Ok(serde_json::from_str::<Value>(t).unwrap_or_else(|_| Value::String(t.to_string()))),
+        Some(t) => {
+            Ok(serde_json::from_str::<Value>(t).unwrap_or_else(|_| Value::String(t.to_string())))
+        }
         None => Ok(result.clone()),
     }
 }
@@ -183,7 +185,10 @@ mod tests {
     #[test]
     fn tool_call_is_error() {
         let r = json!({"isError":true,"content":[{"type":"text","text":"falló"}]});
-        assert!(parse_tool_call_result(&r).unwrap_err().to_string().contains("falló"));
+        assert!(parse_tool_call_result(&r)
+            .unwrap_err()
+            .to_string()
+            .contains("falló"));
         let r = json!({"isError":true});
         assert!(parse_tool_call_result(&r)
             .unwrap_err()

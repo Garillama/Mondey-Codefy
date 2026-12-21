@@ -80,13 +80,17 @@ pub fn list_links(
         Some(id) => {
             let sql = format!("{LINK_SELECT} WHERE task_id = ?1 ORDER BY updated_at DESC, id DESC");
             let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map([id], map_link)?.collect::<Result<Vec<_>, _>>()?;
+            let rows = stmt
+                .query_map([id], map_link)?
+                .collect::<Result<Vec<_>, _>>()?;
             rows
         }
         None => {
             let sql = format!("{LINK_SELECT} ORDER BY updated_at DESC, id DESC");
             let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map([], map_link)?.collect::<Result<Vec<_>, _>>()?;
+            let rows = stmt
+                .query_map([], map_link)?
+                .collect::<Result<Vec<_>, _>>()?;
             rows
         }
     };

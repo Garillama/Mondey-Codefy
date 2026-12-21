@@ -14,7 +14,8 @@ use crate::mcp::config::SecretRedactor;
 
 const FORBIDDEN_BINARY: &str = "/usr/bin/orca";
 const FORBIDDEN_MSG: &str = "El binario /usr/bin/orca corresponde al lector de pantalla del sistema y no al CLI de Orca. Configure ORCA_CLI_COMMAND u orca-ide.";
-const NOT_FOUND_MSG: &str = "No se encontró el CLI de Orca. Defina ORCA_CLI_COMMAND o instale orca-ide.";
+const NOT_FOUND_MSG: &str =
+    "No se encontró el CLI de Orca. Defina ORCA_CLI_COMMAND o instale orca-ide.";
 const STDERR_MAX_CHARS: usize = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -137,7 +138,9 @@ impl OrcaCli {
         }
         if let Some(shim) = shim_path {
             if shim.is_file() && !is_forbidden(shim) {
-                return Ok(Self { binary: shim.to_path_buf() });
+                return Ok(Self {
+                    binary: shim.to_path_buf(),
+                });
             }
         }
         Err(AppError::orca_cli_not_found(NOT_FOUND_MSG))
@@ -145,7 +148,9 @@ impl OrcaCli {
 
     /// Para tests con scripts falsos. `run_json` rechaza `/usr/bin/orca`.
     pub fn with_binary(path: impl Into<PathBuf>) -> Self {
-        Self { binary: path.into() }
+        Self {
+            binary: path.into(),
+        }
     }
 
     pub fn binary(&self) -> &Path {
@@ -157,16 +162,19 @@ impl OrcaCli {
         if is_forbidden(&self.binary) {
             return Err(forbidden_err());
         }
-        let output = Command::new(&self.binary).args(args).output().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                AppError::orca_cli_not_found(format!(
-                    "No se pudo ejecutar el CLI de Orca: {}",
-                    self.binary.display()
-                ))
-            } else {
-                AppError::orca_command_error(format!("No se pudo ejecutar el CLI de Orca: {e}"))
-            }
-        })?;
+        let output = Command::new(&self.binary)
+            .args(args)
+            .output()
+            .map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    AppError::orca_cli_not_found(format!(
+                        "No se pudo ejecutar el CLI de Orca: {}",
+                        self.binary.display()
+                    ))
+                } else {
+                    AppError::orca_command_error(format!("No se pudo ejecutar el CLI de Orca: {e}"))
+                }
+            })?;
         let redactor = SecretRedactor::default();
         if !output.status.success() {
             let code = output
@@ -181,9 +189,8 @@ impl OrcaCli {
             )));
         }
         let stdout = String::from_utf8_lossy(&output.stdout);
-        serde_json::from_str::<Value>(stdout.trim()).map_err(|_| {
-            AppError::orca_invalid_output("El CLI de Orca no devolvió JSON válido.")
-        })
+        serde_json::from_str::<Value>(stdout.trim())
+            .map_err(|_| AppError::orca_invalid_output("El CLI de Orca no devolvió JSON válido."))
     }
 }
 
@@ -200,7 +207,10 @@ fn str_at(v: &Value, path: &str) -> Option<String> {
     for part in path.split('.') {
         cur = cur.get(part)?;
     }
-    cur.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+    cur.as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 fn first_str(v: &Value, paths: &[&str]) -> Option<String> {
@@ -209,7 +219,11 @@ fn first_str(v: &Value, paths: &[&str]) -> Option<String> {
 
 fn norm_path(p: &str) -> &str {
     let t = p.trim();
-    if t.len() > 1 { t.trim_end_matches('/') } else { t }
+    if t.len() > 1 {
+        t.trim_end_matches('/')
+    } else {
+        t
+    }
 }
 
 /// Elementos candidatos: array directo o bajo `keys` (recursivo en `result`/`data`).
@@ -227,7 +241,13 @@ fn collect_entries<'a>(value: &'a Value, keys: &[&str], out: &mut Vec<&'a Value>
     }
 }
 
-const REPO_PATH_KEYS: [&str; 5] = ["path", "canonicalPath", "rootPath", "workspacePath", "repoPath"];
+const REPO_PATH_KEYS: [&str; 5] = [
+    "path",
+    "canonicalPath",
+    "rootPath",
+    "workspacePath",
+    "repoPath",
+];
 
 /// Busca un repo registrado cuya ruta coincida con `canonical_path` y devuelve su id.
 pub fn find_repo_registration(value: &Value, canonical_path: &str) -> Option<String> {
@@ -251,7 +271,14 @@ pub fn find_repo_registration(value: &Value, canonical_path: &str) -> Option<Str
 pub fn parse_repo_id(value: &Value) -> Option<String> {
     first_str(
         value,
-        &["id", "repoId", "repo.id", "result.id", "result.repo.id", "result.repoId"],
+        &[
+            "id",
+            "repoId",
+            "repo.id",
+            "result.id",
+            "result.repo.id",
+            "result.repoId",
+        ],
     )
 }
 
@@ -266,7 +293,14 @@ pub struct CreatedWorktree {
 pub fn parse_worktree_created(value: &Value) -> Option<CreatedWorktree> {
     let worktree_id = first_str(
         value,
-        &["worktreeId", "id", "worktree.id", "result.worktreeId", "result.worktree.id", "result.id"],
+        &[
+            "worktreeId",
+            "id",
+            "worktree.id",
+            "result.worktreeId",
+            "result.worktree.id",
+            "result.id",
+        ],
     );
     let path = first_str(
         value,
@@ -281,12 +315,22 @@ pub fn parse_worktree_created(value: &Value) -> Option<CreatedWorktree> {
     );
     let branch = first_str(
         value,
-        &["branch", "branchName", "worktree.branch", "result.branch", "result.worktree.branch"],
+        &[
+            "branch",
+            "branchName",
+            "worktree.branch",
+            "result.branch",
+            "result.worktree.branch",
+        ],
     );
     if worktree_id.is_none() && path.is_none() {
         return None;
     }
-    Some(CreatedWorktree { worktree_id, path, branch })
+    Some(CreatedWorktree {
+        worktree_id,
+        path,
+        branch,
+    })
 }
 
 /// Extrae el handle de terminal/sesión de `agent launch`.
@@ -313,7 +357,11 @@ pub fn find_worktree_entry<'a>(
     path: Option<&str>,
 ) -> Option<&'a Value> {
     let mut entries = Vec::new();
-    collect_entries(value, &["worktrees", "rows", "workspaces", "result", "data"], &mut entries);
+    collect_entries(
+        value,
+        &["worktrees", "rows", "workspaces", "result", "data"],
+        &mut entries,
+    );
     let wid = worktree_id.map(str::trim).filter(|s| !s.is_empty());
     let wpath = path.map(norm_path).filter(|s| !s.is_empty());
     entries.into_iter().find(|e| {
@@ -345,6 +393,97 @@ pub fn extract_entry_id(entry: &Value) -> Option<String> {
     first_str(entry, &["worktreeId", "id", "worktree.id"])
 }
 
+fn worktree_from_entry(entry: &Value) -> Option<CreatedWorktree> {
+    let created = CreatedWorktree {
+        worktree_id: extract_entry_id(entry),
+        path: extract_entry_path(entry),
+        branch: extract_entry_branch(entry),
+    };
+    if created.worktree_id.is_none() && created.path.is_none() {
+        return None;
+    }
+    Some(created)
+}
+
+/// Convierte una entrada de `worktree ps` ya localizada en los datos del worktree.
+pub fn created_worktree_from_entry(entry: &Value) -> Option<CreatedWorktree> {
+    worktree_from_entry(entry)
+}
+
+fn entry_matches_task_name(entry: &Value, slug: &str) -> bool {
+    let wanted = slug.trim();
+    if wanted.is_empty() {
+        return false;
+    }
+    let mut candidates: Vec<String> = Vec::new();
+    for path in [
+        "displayName",
+        "name",
+        "worktree.displayName",
+        "worktree.name",
+        "branch",
+        "branchName",
+        "worktree.branch",
+    ] {
+        if let Some(value) = str_at(entry, path) {
+            candidates.push(value);
+        }
+    }
+    if let Some(worktree_path) = extract_entry_path(entry) {
+        if let Some(name) = Path::new(&worktree_path)
+            .file_name()
+            .and_then(|n| n.to_str())
+        {
+            candidates.push(name.to_string());
+        }
+    }
+    candidates.iter().any(|candidate| {
+        let value = candidate.trim();
+        if value.eq_ignore_ascii_case(wanted) {
+            return true;
+        }
+        let short_branch = value.rsplit('/').next().unwrap_or(value);
+        short_branch.eq_ignore_ascii_case(wanted)
+    })
+}
+
+/// Busca en `worktree ps --json` un worktree ya existente para la tarea.
+/// Coincide por nombre visible, rama (último segmento) o nombre de carpeta y,
+/// cuando hay datos del repo, exige que pertenezca al proyecto indicado.
+pub fn find_existing_task_worktree(
+    value: &Value,
+    repo_id: Option<&str>,
+    canonical_path: &str,
+    slug: &str,
+) -> Option<CreatedWorktree> {
+    let mut entries = Vec::new();
+    collect_entries(
+        value,
+        &["worktrees", "rows", "workspaces", "result", "data"],
+        &mut entries,
+    );
+    let target_repo = repo_id.map(str::trim).filter(|s| !s.is_empty());
+    let target_path = norm_path(canonical_path);
+    entries.into_iter().find_map(|entry| {
+        let entry_repo = first_str(entry, &["repoId", "repo.id"]);
+        let entry_path = extract_entry_path(entry);
+        let repo_matches = match (target_repo, entry_repo.as_deref()) {
+            (Some(expected), Some(actual)) => expected == actual,
+            _ => {
+                let same_root = entry_path
+                    .as_deref()
+                    .map(|p| norm_path(p) == target_path)
+                    .unwrap_or(false);
+                same_root || target_repo.is_none() || entry_repo.is_none()
+            }
+        };
+        if !repo_matches || !entry_matches_task_name(entry, slug) {
+            return None;
+        }
+        worktree_from_entry(entry)
+    })
+}
+
 /// Recopila señales de estado de la entrada y de sus agentes/terminales/sesiones.
 pub fn collect_status_signals(entry: &Value) -> Vec<String> {
     let mut out = Vec::new();
@@ -354,7 +493,9 @@ pub fn collect_status_signals(entry: &Value) -> Vec<String> {
         }
     }
     for list in ["agents", "terminals", "sessions"] {
-        let Some(Value::Array(items)) = entry.get(list) else { continue };
+        let Some(Value::Array(items)) = entry.get(list) else {
+            continue;
+        };
         for item in items {
             match item {
                 Value::String(s) if !s.trim().is_empty() => out.push(s.trim().to_string()),
@@ -503,7 +644,9 @@ mod tests {
     fn run_json_success_and_failures() {
         let dir = tempfile::tempdir().unwrap();
         let ok = script(dir.path(), "ok.sh", r#"echo '{"args":"'"$*"'"}'"#);
-        let v = OrcaCli::with_binary(ok).run_json(&["repo", "list", "--json"]).unwrap();
+        let v = OrcaCli::with_binary(ok)
+            .run_json(&["repo", "list", "--json"])
+            .unwrap();
         assert_eq!(v["args"], "repo list --json");
 
         let long = "x".repeat(900);
@@ -551,19 +694,34 @@ mod tests {
         assert_eq!(find_repo_registration(&direct, "/x").as_deref(), Some("r9"));
 
         assert_eq!(parse_repo_id(&json!({"id": "a"})).as_deref(), Some("a"));
-        assert_eq!(parse_repo_id(&json!({"repo": {"id": "b"}})).as_deref(), Some("b"));
-        assert_eq!(parse_repo_id(&json!({"result": {"repo": {"id": "c"}}})).as_deref(), Some("c"));
-        assert_eq!(parse_repo_id(&json!({"result": {"repoId": "d"}})).as_deref(), Some("d"));
+        assert_eq!(
+            parse_repo_id(&json!({"repo": {"id": "b"}})).as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            parse_repo_id(&json!({"result": {"repo": {"id": "c"}}})).as_deref(),
+            Some("c")
+        );
+        assert_eq!(
+            parse_repo_id(&json!({"result": {"repoId": "d"}})).as_deref(),
+            Some("d")
+        );
         assert_eq!(parse_repo_id(&json!({"id": "  "})), None);
     }
 
     #[test]
     fn worktree_created_shapes() {
-        let a = parse_worktree_created(&json!({"worktreeId": "w1", "worktreePath": "/p", "branch": "b"})).unwrap();
+        let a = parse_worktree_created(
+            &json!({"worktreeId": "w1", "worktreePath": "/p", "branch": "b"}),
+        )
+        .unwrap();
         assert_eq!(a.worktree_id.as_deref(), Some("w1"));
         assert_eq!(a.path.as_deref(), Some("/p"));
         assert_eq!(a.branch.as_deref(), Some("b"));
-        let b = parse_worktree_created(&json!({"result": {"worktree": {"id": "w2", "path": "/q", "branch": "x"}}})).unwrap();
+        let b = parse_worktree_created(
+            &json!({"result": {"worktree": {"id": "w2", "path": "/q", "branch": "x"}}}),
+        )
+        .unwrap();
         assert_eq!(b.worktree_id.as_deref(), Some("w2"));
         assert_eq!(b.branch.as_deref(), Some("x"));
         let c = parse_worktree_created(&json!({"path": "/only"})).unwrap();
@@ -573,12 +731,19 @@ mod tests {
 
     #[test]
     fn terminal_handle_shapes() {
-        assert_eq!(parse_terminal_handle(&json!({"terminalHandle": "t"})).as_deref(), Some("t"));
         assert_eq!(
-            parse_terminal_handle(&json!({"result": {"launch": {"outcome": {"handle": "h"}}}})).as_deref(),
+            parse_terminal_handle(&json!({"terminalHandle": "t"})).as_deref(),
+            Some("t")
+        );
+        assert_eq!(
+            parse_terminal_handle(&json!({"result": {"launch": {"outcome": {"handle": "h"}}}}))
+                .as_deref(),
             Some("h")
         );
-        assert_eq!(parse_terminal_handle(&json!({"sessionId": "s"})).as_deref(), Some("s"));
+        assert_eq!(
+            parse_terminal_handle(&json!({"sessionId": "s"})).as_deref(),
+            Some("s")
+        );
         assert_eq!(parse_terminal_handle(&json!({"ok": true})), None);
     }
 
@@ -620,8 +785,14 @@ mod tests {
         assert_eq!(map_orca_agent_status(&["sleeping"]), Idle);
         assert_eq!(map_orca_agent_status(&["???"]), Unknown);
         assert_eq!(map_orca_agent_status(&[]), Unknown);
-        assert_eq!(map_orca_agent_status(&["idle", "done", "running", "waiting", "failed"]), Failed);
-        assert_eq!(map_orca_agent_status(&["idle", "done", "running", "blocked"]), Waiting);
+        assert_eq!(
+            map_orca_agent_status(&["idle", "done", "running", "waiting", "failed"]),
+            Failed
+        );
+        assert_eq!(
+            map_orca_agent_status(&["idle", "done", "running", "blocked"]),
+            Waiting
+        );
         assert_eq!(map_orca_agent_status(&["idle", "done", "busy"]), Running);
         assert_eq!(map_orca_agent_status(&["idle", "finished"]), Done);
         assert_eq!(map_orca_agent_status_or_idle(&[]), Idle);

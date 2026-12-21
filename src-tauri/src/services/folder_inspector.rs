@@ -145,9 +145,9 @@ pub fn inspect_for_binding(raw_path: &str) -> Result<VerifiedFolder, AppError> {
                 ErrorKind::PermissionDenied => AppError::folder_access_denied(
                     "No hay permisos de lectura para la carpeta seleccionada.",
                 ),
-                _ => AppError::folder_access_denied(
-                    "No se pudo acceder a la carpeta seleccionada.",
-                ),
+                _ => {
+                    AppError::folder_access_denied("No se pudo acceder a la carpeta seleccionada.")
+                }
             });
         }
     };

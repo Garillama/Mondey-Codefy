@@ -35,8 +35,8 @@ type Action = 'saving' | 'updatingStatus' | 'priority' | 'deleting' | 'opening'
 
 const orcaNotices: Partial<Record<Action, string>> = {
   orcaRegister: 'Proyecto registrado en Orca.',
-  orcaWorktree: 'Worktree creado en Orca.',
-  orcaLaunch: 'Agente lanzado en Orca.',
+  orcaWorktree: 'Worktree asegurado en Orca.',
+  orcaLaunch: 'Orca abierto y agente lanzado en el worktree.',
   orcaRefresh: 'Estado de Orca actualizado.',
 };
 

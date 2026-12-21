@@ -66,9 +66,7 @@ impl StdioTransport {
             .ok_or_else(|| AppError::mcp_connection("El proceso MCP no expone stdout."))?;
         if let Some(stderr) = child.stderr.take() {
             // Drena stderr para que el hijo nunca se bloquee escribiendo logs.
-            thread::spawn(move || {
-                for _ in BufReader::new(stderr).lines() {}
-            });
+            thread::spawn(move || for _ in BufReader::new(stderr).lines() {});
         }
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
@@ -157,7 +155,9 @@ impl HttpTransport {
         let client = reqwest::blocking::Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .build()
-            .map_err(|e| AppError::mcp_connection(format!("No se pudo crear el cliente HTTP: {e}")))?;
+            .map_err(|e| {
+                AppError::mcp_connection(format!("No se pudo crear el cliente HTTP: {e}"))
+            })?;
         Ok(Self {
             client,
             url: url.to_string(),
@@ -218,7 +218,10 @@ impl McpTransport for HttpTransport {
             .body(jsonrpc_request(id, method, params).to_string())
             .send()
             .map_err(|e| {
-                AppError::mcp_connection(format!("Fallo de conexión con el servidor MCP: {}", truncate(&e.to_string())))
+                AppError::mcp_connection(format!(
+                    "Fallo de conexión con el servidor MCP: {}",
+                    truncate(&e.to_string())
+                ))
             })?;
         let status = resp.status();
         if let Some(sid) = resp
@@ -235,7 +238,10 @@ impl McpTransport for HttpTransport {
             .map(|c| c.contains("text/event-stream"))
             .unwrap_or(false);
         let body = resp.text().map_err(|e| {
-            AppError::mcp_connection(format!("No se pudo leer la respuesta MCP: {}", truncate(&e.to_string())))
+            AppError::mcp_connection(format!(
+                "No se pudo leer la respuesta MCP: {}",
+                truncate(&e.to_string())
+            ))
         })?;
         if !status.is_success() {
             return Err(AppError::mcp_connection(format!(
@@ -247,9 +253,8 @@ impl McpTransport for HttpTransport {
         let value = if is_sse {
             parse_sse_response(&body, id)?
         } else {
-            serde_json::from_str::<Value>(&body).map_err(|_| {
-                AppError::mcp_protocol("La respuesta HTTP MCP no es JSON válido.")
-            })?
+            serde_json::from_str::<Value>(&body)
+                .map_err(|_| AppError::mcp_protocol("La respuesta HTTP MCP no es JSON válido."))?
         };
         parse_jsonrpc_response(&value, id)
     }

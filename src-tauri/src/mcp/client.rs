@@ -14,10 +14,16 @@ pub struct McpClient {
 
 impl McpClient {
     pub fn new(transport: Box<dyn McpTransport>, redactor: SecretRedactor) -> Self {
-        Self { transport, redactor }
+        Self {
+            transport,
+            redactor,
+        }
     }
 
-    pub fn from_server(server: &McpServerConfig, redactor: SecretRedactor) -> Result<Self, AppError> {
+    pub fn from_server(
+        server: &McpServerConfig,
+        redactor: SecretRedactor,
+    ) -> Result<Self, AppError> {
         match create_transport(server) {
             Ok(t) => Ok(Self::new(t, redactor)),
             Err(e) => Err(redact_error(&redactor, e)),
@@ -56,7 +62,10 @@ impl McpClient {
     }
 
     pub fn call_tool(&mut self, name: &str, arguments: Value) -> Result<Value, AppError> {
-        let result = self.request("tools/call", json!({ "name": name, "arguments": arguments }))?;
+        let result = self.request(
+            "tools/call",
+            json!({ "name": name, "arguments": arguments }),
+        )?;
         parse_tool_call_result(&result).map_err(|e| redact_error(&self.redactor, e))
     }
 }
@@ -143,7 +152,10 @@ mod tests {
         assert_eq!(calls[2], ("tools/list".to_string(), json!({})));
         assert_eq!(
             calls[3],
-            ("tools/call".to_string(), json!({"name":"t1","arguments":{"a":2}}))
+            (
+                "tools/call".to_string(),
+                json!({"name":"t1","arguments":{"a":2}})
+            )
         );
     }
 

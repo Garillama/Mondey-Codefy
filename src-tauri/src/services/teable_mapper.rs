@@ -90,9 +90,7 @@ pub fn parse_records_response(value: &Value) -> Vec<TeableRecord> {
         Value::Object(map) => {
             if let Some(Value::Array(arr)) = map.get("records") {
                 arr
-            } else if let Some(Value::Array(arr)) =
-                map.get("data").and_then(|d| d.get("records"))
-            {
+            } else if let Some(Value::Array(arr)) = map.get("data").and_then(|d| d.get("records")) {
                 arr
             } else {
                 &[]
@@ -229,7 +227,10 @@ mod tests {
             assert_eq!(status_from_teable(status_to_teable(s)), Some(s));
         }
         assert_eq!(status_to_teable(TaskStatus::InReview), "En revisión");
-        assert_eq!(status_from_teable("  en   REVISION "), Some(TaskStatus::InReview));
+        assert_eq!(
+            status_from_teable("  en   REVISION "),
+            Some(TaskStatus::InReview)
+        );
         assert_eq!(status_from_teable("nada"), None);
     }
 
@@ -244,7 +245,10 @@ mod tests {
             assert_eq!(priority_from_teable(priority_to_teable(p)), Some(p));
         }
         assert_eq!(priority_to_teable(TaskPriority::Critical), "Critica");
-        assert_eq!(priority_from_teable("Crítica"), Some(TaskPriority::Critical));
+        assert_eq!(
+            priority_from_teable("Crítica"),
+            Some(TaskPriority::Critical)
+        );
         assert_eq!(priority_from_teable(" alta "), Some(TaskPriority::High));
         assert_eq!(priority_from_teable("x"), None);
     }
@@ -297,9 +301,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(t.scheduled_date.as_deref(), Some("2026-12-23"));
-        for bad in [json!("2026-13-45"), json!("hola"), json!(""), json!(20261223)] {
-            let t = record_fields_to_task(&json!({"Elemento": "x", "fecha de entrega": bad}))
-                .unwrap();
+        for bad in [
+            json!("2026-13-45"),
+            json!("hola"),
+            json!(""),
+            json!(20261223),
+        ] {
+            let t =
+                record_fields_to_task(&json!({"Elemento": "x", "fecha de entrega": bad})).unwrap();
             assert_eq!(t.scheduled_date, None);
         }
     }
@@ -369,10 +378,22 @@ mod tests {
 
     #[test]
     fn created_record_id_shapes() {
-        assert_eq!(parse_created_record_id(&json!({"records":[{"id":" r1 "}]})), Some("r1".into()));
-        assert_eq!(parse_created_record_id(&json!([{"id":"r2"}])), Some("r2".into()));
-        assert_eq!(parse_created_record_id(&json!({"id":"r3"})), Some("r3".into()));
-        assert_eq!(parse_created_record_id(&json!({"record":{"id":"r4"}})), Some("r4".into()));
+        assert_eq!(
+            parse_created_record_id(&json!({"records":[{"id":" r1 "}]})),
+            Some("r1".into())
+        );
+        assert_eq!(
+            parse_created_record_id(&json!([{"id":"r2"}])),
+            Some("r2".into())
+        );
+        assert_eq!(
+            parse_created_record_id(&json!({"id":"r3"})),
+            Some("r3".into())
+        );
+        assert_eq!(
+            parse_created_record_id(&json!({"record":{"id":"r4"}})),
+            Some("r4".into())
+        );
         assert_eq!(parse_created_record_id(&json!({"id":"  "})), None);
         assert_eq!(parse_created_record_id(&json!({})), None);
     }

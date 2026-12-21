@@ -12,10 +12,10 @@ use crate::db::AppDatabase;
 use crate::error::AppError;
 use crate::services::folder_inspector::{FolderHealth, FolderKind, ProjectStatus};
 use crate::services::orca_cli::{
-    collect_status_signals, extract_entry_branch, extract_entry_id, extract_entry_path,
-    find_repo_registration, find_worktree_entry, map_orca_agent_status,
-    map_orca_agent_status_or_idle, parse_repo_id, parse_terminal_handle, parse_worktree_created,
-    resolve_orca_binary, OrcaAgentStatus, OrcaCli,
+    collect_status_signals, created_worktree_from_entry, extract_entry_branch, extract_entry_id,
+    extract_entry_path, find_existing_task_worktree, find_repo_registration, find_worktree_entry,
+    map_orca_agent_status, map_orca_agent_status_or_idle, parse_repo_id, parse_terminal_handle,
+    parse_worktree_created, resolve_orca_binary, CreatedWorktree, OrcaAgentStatus, OrcaCli,
 };
 
 const SUPPORTED_AGENTS: [&str; 3] = ["claude", "codex", "opencode"];
@@ -175,7 +175,11 @@ pub fn build_worktree_name(task: &TaskDto) -> String {
             slug.push('-');
         }
     }
-    let slug: String = slug.trim_matches('-').chars().take(SLUG_MAX_CHARS).collect();
+    let slug: String = slug
+        .trim_matches('-')
+        .chars()
+        .take(SLUG_MAX_CHARS)
+        .collect();
     let slug = slug.trim_matches('-');
     let slug = if slug.is_empty() { "tarea" } else { slug };
     let suffix: String = task
@@ -225,61 +229,51 @@ pub fn create_task_worktree(
     create_task_worktree_with_cli(db, &input.task_id, input.reference_url.as_deref(), &cli)
 }
 
-pub(crate) fn create_task_worktree_with_cli(
+fn open_orca_runtime(cli: &OrcaCli) -> Result<(), AppError> {
+    cli.run_json(&["open", "--json"])?;
+    Ok(())
+}
+
+fn save_worktree_link(
     db: &AppDatabase,
-    task_id: &str,
-    reference_url: Option<&str>,
-    cli: &OrcaCli,
+    task: &TaskDto,
+    project: &ProjectDto,
+    created: &CreatedWorktree,
+    existing: Option<&TaskOrcaLinkDto>,
 ) -> Result<TaskOrcaLinkDto, AppError> {
-    let reference_url = normalize_reference_url(reference_url)?;
-    let (task, project) = load_task_and_project(db, task_id)?;
-    ensure_repo_registered(&project, cli)?;
-
-    let slug = build_worktree_name(&task);
-    let repo_selector = format!("path:{}", project.canonical_path);
-    let value = cli.run_json(&[
-        "worktree",
-        "create",
-        "--name",
-        &slug,
-        "--no-parent",
-        "--repo",
-        &repo_selector,
-        "--json",
-    ])?;
-    let created = parse_worktree_created(&value).ok_or_else(|| {
-        AppError::orca_invalid_output("El CLI de Orca no devolvió los datos del worktree.")
-    })?;
-
-    if let Some(url) = reference_url.as_deref() {
-        let selector =
-            worktree_selector(created.worktree_id.as_deref(), created.path.as_deref())
-                .ok_or_else(|| {
-                    AppError::orca_invalid_output(
-                        "El CLI de Orca no devolvió los datos del worktree.",
-                    )
-                })?;
-        cli.run_json(&["reference", "add", url, "--worktree", &selector, "--json"])?;
-    }
-
     let now = now_iso();
     db.with_conn(|conn| {
-        let existing = orca_repo::find_by_task(conn, task_id)?;
+        let current = match existing {
+            Some(link) => Some(link.clone()),
+            None => orca_repo::find_by_task(conn, &task.id)?,
+        };
         let record = TaskOrcaLinkRecord {
-            id: existing
+            id: current
                 .as_ref()
                 .map(|l| l.id.clone())
                 .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
             task_id: task.id.clone(),
             project_id: project.id.clone(),
-            worktree_id: created.worktree_id.clone(),
-            worktree_path: created.path.clone(),
-            branch: created.branch.clone(),
-            agent_name: None,
-            agent_status: "idle".to_string(),
-            terminal_handle: None,
-            last_activity_at: None,
-            created_at: existing
+            worktree_id: created
+                .worktree_id
+                .clone()
+                .or_else(|| current.as_ref().and_then(|l| l.worktree_id.clone())),
+            worktree_path: created
+                .path
+                .clone()
+                .or_else(|| current.as_ref().and_then(|l| l.worktree_path.clone())),
+            branch: created
+                .branch
+                .clone()
+                .or_else(|| current.as_ref().and_then(|l| l.branch.clone())),
+            agent_name: current.as_ref().and_then(|l| l.agent_name.clone()),
+            agent_status: current
+                .as_ref()
+                .map(|l| l.agent_status.clone())
+                .unwrap_or_else(|| "idle".to_string()),
+            terminal_handle: current.as_ref().and_then(|l| l.terminal_handle.clone()),
+            last_activity_at: current.as_ref().and_then(|l| l.last_activity_at.clone()),
+            created_at: current
                 .as_ref()
                 .map(|l| l.created_at.clone())
                 .unwrap_or_else(|| now.clone()),
@@ -287,6 +281,83 @@ pub(crate) fn create_task_worktree_with_cli(
         };
         orca_repo::upsert_link(conn, &record)
     })
+}
+
+/// Asegura que Orca esté abierto, el repo registrado y que exista un worktree
+/// para la tarea: reutiliza el vínculo o cualquier worktree ya presente en Orca
+/// con el nombre/rama de la tarea; solo lo crea si no existe.
+fn ensure_task_worktree_with_cli(
+    db: &AppDatabase,
+    task_id: &str,
+    reference_url: Option<&str>,
+    cli: &OrcaCli,
+) -> Result<(TaskDto, ProjectDto, TaskOrcaLinkDto), AppError> {
+    let reference_url = normalize_reference_url(reference_url)?;
+    let (task, project) = load_task_and_project(db, task_id)?;
+    open_orca_runtime(cli)?;
+    let repo_link = ensure_repo_registered(&project, cli)?;
+
+    let existing = db.with_conn(|conn| orca_repo::find_by_task(conn, task_id))?;
+    let slug = build_worktree_name(&task);
+    let ps = cli.run_json(&["worktree", "ps", "--json"])?;
+
+    let linked_in_orca = existing.as_ref().and_then(|link| {
+        find_worktree_entry(
+            &ps,
+            link.worktree_id.as_deref(),
+            link.worktree_path.as_deref(),
+        )
+        .and_then(created_worktree_from_entry)
+    });
+    let existing_in_orca = linked_in_orca.or_else(|| {
+        find_existing_task_worktree(
+            &ps,
+            repo_link.repo_id.as_deref(),
+            &project.canonical_path,
+            &slug,
+        )
+    });
+
+    let created = match existing_in_orca {
+        Some(worktree) => worktree,
+        None => {
+            let repo_selector = format!("path:{}", project.canonical_path);
+            let value = cli.run_json(&[
+                "worktree",
+                "create",
+                "--name",
+                &slug,
+                "--no-parent",
+                "--repo",
+                &repo_selector,
+                "--json",
+            ])?;
+            parse_worktree_created(&value).ok_or_else(|| {
+                AppError::orca_invalid_output("El CLI de Orca no devolvió los datos del worktree.")
+            })?
+        }
+    };
+
+    if let Some(url) = reference_url.as_deref() {
+        let selector = worktree_selector(created.worktree_id.as_deref(), created.path.as_deref())
+            .ok_or_else(|| {
+            AppError::orca_invalid_output("El CLI de Orca no devolvió los datos del worktree.")
+        })?;
+        cli.run_json(&["reference", "add", url, "--worktree", &selector, "--json"])?;
+    }
+
+    let link = save_worktree_link(db, &task, &project, &created, existing.as_ref())?;
+    Ok((task, project, link))
+}
+
+pub(crate) fn create_task_worktree_with_cli(
+    db: &AppDatabase,
+    task_id: &str,
+    reference_url: Option<&str>,
+    cli: &OrcaCli,
+) -> Result<TaskOrcaLinkDto, AppError> {
+    let (_, _, link) = ensure_task_worktree_with_cli(db, task_id, reference_url, cli)?;
+    Ok(link)
 }
 
 // ---------------------------------------------------------------------------
@@ -358,7 +429,13 @@ pub fn launch_task_agent(
 ) -> Result<TaskOrcaLinkDto, AppError> {
     validate_agent(&input.agent)?;
     let cli = resolve_orca_binary()?;
-    launch_task_agent_with_cli(db, &input.task_id, &input.agent, input.prompt.as_deref(), &cli)
+    launch_task_agent_with_cli(
+        db,
+        &input.task_id,
+        &input.agent,
+        input.prompt.as_deref(),
+        &cli,
+    )
 }
 
 fn validate_agent(agent: &str) -> Result<(), AppError> {
@@ -379,16 +456,7 @@ pub(crate) fn launch_task_agent_with_cli(
     cli: &OrcaCli,
 ) -> Result<TaskOrcaLinkDto, AppError> {
     validate_agent(agent)?;
-    let (task, project) = load_task_and_project(db, task_id)?;
-    let existing = db.with_conn(|conn| orca_repo::find_by_task(conn, task_id))?;
-
-    let usable = existing.filter(|l| {
-        worktree_selector(l.worktree_id.as_deref(), l.worktree_path.as_deref()).is_some()
-    });
-    let link = match usable {
-        Some(l) => l,
-        None => create_task_worktree_with_cli(db, task_id, None, cli)?,
-    };
+    let (task, project, link) = ensure_task_worktree_with_cli(db, task_id, None, cli)?;
     let selector = worktree_selector(link.worktree_id.as_deref(), link.worktree_path.as_deref())
         .ok_or_else(|| {
             AppError::orca_invalid_output("El vínculo de Orca no tiene un worktree utilizable.")
@@ -409,6 +477,7 @@ pub(crate) fn launch_task_agent_with_cli(
         "--prompt",
         &prompt,
         "--json",
+        "--focus",
     ])?;
     let terminal_handle = parse_terminal_handle(&value);
 
@@ -441,7 +510,10 @@ pub fn refresh_task_links(
     task_id: Option<&str>,
 ) -> Result<Vec<TaskOrcaLinkDto>, AppError> {
     // Sin vínculos no hace falta resolver ni invocar el CLI.
-    if db.with_conn(|conn| orca_repo::list_links(conn, task_id))?.is_empty() {
+    if db
+        .with_conn(|conn| orca_repo::list_links(conn, task_id))?
+        .is_empty()
+    {
         return Ok(vec![]);
     }
     let cli = resolve_orca_binary()?;
@@ -531,7 +603,11 @@ mod tests {
     fn setup() -> Env {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
-        Env { db: AppDatabase::open_in_memory().unwrap(), _dir: dir, root }
+        Env {
+            db: AppDatabase::open_in_memory().unwrap(),
+            _dir: dir,
+            root,
+        }
     }
 
     fn make_project(env: &Env, name: &str, git: bool) -> ProjectDto {
@@ -623,9 +699,15 @@ esac
         let dto = register_project_folder_with_cli(&env.db, &p.id, &cli).unwrap();
         assert!(dto.registered);
         assert_eq!(dto.repo_id.as_deref(), Some("repo_new"));
-        let add = calls(&log).into_iter().find(|l| l.starts_with("repo add")).unwrap();
+        let add = calls(&log)
+            .into_iter()
+            .find(|l| l.starts_with("repo add"))
+            .unwrap();
         assert!(add.contains("--kind git"), "{add}");
-        assert!(add.contains(&format!("--path {}", p.canonical_path)), "{add}");
+        assert!(
+            add.contains(&format!("--path {}", p.canonical_path)),
+            "{add}"
+        );
         assert!(add.ends_with("--json"));
     }
 
@@ -636,7 +718,10 @@ esac
         let p = make_project(&env, "plain", false);
         let (cli, log) = fake_cli(&env, "[]", "[]", false);
         register_project_folder_with_cli(&env.db, &p.id, &cli).unwrap();
-        let add = calls(&log).into_iter().find(|l| l.starts_with("repo add")).unwrap();
+        let add = calls(&log)
+            .into_iter()
+            .find(|l| l.starts_with("repo add"))
+            .unwrap();
         assert!(add.contains("--kind folder"), "{add}");
     }
 
@@ -692,13 +777,27 @@ esac
         assert_eq!(first.worktree_path.as_deref(), Some("/tmp/wt_1"));
         assert_eq!(first.branch.as_deref(), Some("feat/x"));
         assert_eq!(first.agent_status, "idle");
-        let create = calls(&log).into_iter().find(|l| l.starts_with("worktree create")).unwrap();
+        assert!(calls(&log).iter().any(|l| l == "open --json"));
+        let create = calls(&log)
+            .into_iter()
+            .find(|l| l.starts_with("worktree create"))
+            .unwrap();
         assert!(create.contains("--no-parent"));
         assert!(create.contains(&format!("--repo path:{}", p.canonical_path)));
-        let second = create_task_worktree_with_cli(&env.db, &t.id, None, &cli).unwrap();
+
+        let ps = r#"{"worktrees":[{"worktreeId":"wt_1","path":"/tmp/wt_1","branch":"feat/x"}]}"#;
+        let (cli2, log2) = fake_cli(&env, "[]", ps, false);
+        let creates_before = count(&log2, "worktree create");
+        let second = create_task_worktree_with_cli(&env.db, &t.id, None, &cli2).unwrap();
         assert_eq!(second.id, first.id);
         assert_eq!(second.created_at, first.created_at);
-        let n = env.db.with_conn(|c| orca_repo::list_links(c, None)).unwrap().len();
+        assert_eq!(second.worktree_id.as_deref(), Some("wt_1"));
+        assert_eq!(count(&log2, "worktree create"), creates_before);
+        let n = env
+            .db
+            .with_conn(|c| orca_repo::list_links(c, None))
+            .unwrap()
+            .len();
         assert_eq!(n, 1);
     }
 
@@ -710,7 +809,10 @@ esac
         let t = make_task(&env, &p, "Con referencia", Some("ABC-1"));
         let (cli, log) = fake_cli(&env, "[]", "[]", false);
         create_task_worktree_with_cli(&env.db, &t.id, Some("  https://ex.com/a "), &cli).unwrap();
-        let r = calls(&log).into_iter().find(|l| l.starts_with("reference add")).unwrap();
+        let r = calls(&log)
+            .into_iter()
+            .find(|l| l.starts_with("reference add"))
+            .unwrap();
         assert!(r.contains("https://ex.com/a"));
         assert!(r.contains("--worktree id:wt_1"));
 
@@ -720,7 +822,10 @@ esac
             create_task_worktree_with_cli(&env.db, &t2.id, Some("ftp://x"), &cli).unwrap_err();
         assert!(matches!(err, AppError::Validation(_)));
         assert_eq!(calls(&log).len(), before);
-        let link = env.db.with_conn(|c| orca_repo::find_by_task(c, &t2.id)).unwrap();
+        let link = env
+            .db
+            .with_conn(|c| orca_repo::find_by_task(c, &t2.id))
+            .unwrap();
         assert!(link.is_none());
     }
 
@@ -730,15 +835,16 @@ esac
         let p = make_project(&env, "slugproj", false);
         let t = make_task(&env, &p, "  Ñandú -- Menú/Principal!! ", None);
         let name = build_worktree_name(&t);
-        let suffix: String = t
-            .id
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric())
-            .map(|c| c.to_ascii_lowercase())
-            .take(6)
-            .collect();
+        let suffix: String =
+            t.id.chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .map(|c| c.to_ascii_lowercase())
+                .take(6)
+                .collect();
         assert!(name.ends_with(&format!("-{suffix}")), "{name}");
-        assert!(name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
+        assert!(name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
         assert!(!name.contains("--"));
         assert!(!name.starts_with('-'));
 
@@ -776,7 +882,8 @@ esac
         let env = setup();
         let p = make_project(&env, "reuse", false);
         let t = make_task(&env, &p, "Reusar", None);
-        let (cli, log) = fake_cli(&env, "[]", "[]", false);
+        let ps = r#"{"worktrees":[{"worktreeId":"wt_1","path":"/tmp/wt_1","branch":"feat/x"}]}"#;
+        let (cli, log) = fake_cli(&env, "[]", ps, false);
         create_task_worktree_with_cli(&env.db, &t.id, None, &cli).unwrap();
         let before = calls(&log).len();
         let err = launch_task_agent_with_cli(&env.db, &t.id, "gemini", None, &cli).unwrap_err();
@@ -784,8 +891,57 @@ esac
         assert_eq!(calls(&log).len(), before);
         launch_task_agent_with_cli(&env.db, &t.id, "codex", Some("  hola  "), &cli).unwrap();
         assert_eq!(count(&log, "worktree create"), 1);
-        let launch = calls(&log).into_iter().find(|l| l.starts_with("agent launch")).unwrap();
-        assert!(launch.contains("--prompt hola --json"), "{launch}");
+        let launch = calls(&log)
+            .into_iter()
+            .find(|l| l.starts_with("agent launch"))
+            .unwrap();
+        assert!(launch.contains("--prompt hola --json --focus"), "{launch}");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn launch_reuses_worktree_already_in_orca_when_local_link_is_missing() {
+        let env = setup();
+        let p = make_project(&env, "orcareuse", true);
+        let t = make_task(&env, &p, "Reutilizar rama", Some("ABC-9"));
+        let slug = build_worktree_name(&t);
+        let ps = format!(
+            r#"{{"worktrees":[{{"worktreeId":"wt_existing","path":"/tmp/wt_existing","branch":"refs/heads/Garillama/{slug}","displayName":"{slug}"}}]}}"#
+        );
+        let (cli, log) = fake_cli(&env, "[]", &ps, false);
+        let link = launch_task_agent_with_cli(&env.db, &t.id, "claude", None, &cli).unwrap();
+        assert_eq!(link.worktree_id.as_deref(), Some("wt_existing"));
+        assert_eq!(link.worktree_path.as_deref(), Some("/tmp/wt_existing"));
+        assert_eq!(
+            link.branch.as_deref(),
+            Some(format!("refs/heads/Garillama/{slug}")).as_deref()
+        );
+        assert_eq!(count(&log, "worktree create"), 0);
+        let launch = calls(&log)
+            .into_iter()
+            .find(|l| l.starts_with("agent launch"))
+            .unwrap();
+        assert!(launch.contains("--worktree id:wt_existing"), "{launch}");
+        let log_text = std::fs::read_to_string(&log).unwrap();
+        assert!(log_text.contains("--focus"), "{log_text}");
+        assert!(calls(&log).iter().any(|l| l == "open --json"));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn launch_recreates_worktree_when_linked_one_disappeared_from_orca() {
+        let env = setup();
+        let p = make_project(&env, "orcamissing", true);
+        let t = make_task(&env, &p, "Rama perdida", None);
+        let (cli, _log) = fake_cli(&env, "[]", "[]", false);
+        let first = create_task_worktree_with_cli(&env.db, &t.id, None, &cli).unwrap();
+        assert_eq!(first.worktree_id.as_deref(), Some("wt_1"));
+
+        let ps = r#"{"worktrees":[{"worktreeId":"wt_1","path":"/tmp/wt_1","branch":"feat/x"}]}"#;
+        let (cli2, _log2) = fake_cli(&env, "[]", ps, false);
+        let second = launch_task_agent_with_cli(&env.db, &t.id, "claude", None, &cli2).unwrap();
+        assert_eq!(second.worktree_id.as_deref(), Some("wt_1"));
+        assert_eq!(second.agent_name.as_deref(), Some("claude"));
     }
 
     #[test]
@@ -803,7 +959,11 @@ esac
             }
             other => panic!("inesperado: {other:?}"),
         }
-        let link = env.db.with_conn(|c| orca_repo::find_by_task(c, &t.id)).unwrap().unwrap();
+        let link = env
+            .db
+            .with_conn(|c| orca_repo::find_by_task(c, &t.id))
+            .unwrap()
+            .unwrap();
         assert_eq!(link.agent_status, "idle");
         assert!(link.agent_name.is_none());
     }
@@ -840,7 +1000,10 @@ esac
 
         let ps = r#"[{"id":"wt_1","status":"working"}]"#;
         let (cli, _) = fake_cli(&env, "[]", ps, false);
-        assert_eq!(refresh_task_links_with_cli(&env.db, None, &cli).unwrap()[0].agent_status, "running");
+        assert_eq!(
+            refresh_task_links_with_cli(&env.db, None, &cli).unwrap()[0].agent_status,
+            "running"
+        );
 
         let ps = r#"[{"id":"wt_1"}]"#;
         let (cli, _) = fake_cli(&env, "[]", ps, false);
@@ -850,7 +1013,10 @@ esac
 
         let ps = r#"[{"id":"wt_1","status":"failed"}]"#;
         let (cli, _) = fake_cli(&env, "[]", ps, false);
-        assert_eq!(refresh_task_links_with_cli(&env.db, None, &cli).unwrap()[0].agent_status, "failed");
+        assert_eq!(
+            refresh_task_links_with_cli(&env.db, None, &cli).unwrap()[0].agent_status,
+            "failed"
+        );
 
         let (cli, _) = fake_cli(&env, "[]", "[]", false);
         let out = refresh_task_links_with_cli(&env.db, None, &cli).unwrap();

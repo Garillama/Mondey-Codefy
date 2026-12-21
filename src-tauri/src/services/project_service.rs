@@ -5,9 +5,7 @@ use uuid::Uuid;
 use crate::db::projects_repo::{self, ProjectDto};
 use crate::db::AppDatabase;
 use crate::error::AppError;
-use crate::services::folder_inspector::{
-    self, FolderHealth, FolderKind, ProjectStatus,
-};
+use crate::services::folder_inspector::{self, FolderHealth, FolderKind, ProjectStatus};
 
 const DEFAULT_COLOR: &str = "#2563EB";
 
@@ -90,10 +88,7 @@ fn validate_description(raw: Option<String>) -> Result<Option<String>, AppError>
 fn validate_color(raw: Option<&str>) -> Result<String, AppError> {
     let candidate = raw.unwrap_or(DEFAULT_COLOR).trim();
     let bytes = candidate.as_bytes();
-    if bytes.len() == 7
-        && bytes[0] == b'#'
-        && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
-    {
+    if bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|b| b.is_ascii_hexdigit()) {
         return Ok(candidate.to_uppercase());
     }
     Err(AppError::validation(
@@ -130,10 +125,7 @@ pub fn inspect_folder(
     })
 }
 
-pub fn create_project(
-    db: &AppDatabase,
-    input: CreateProjectInput,
-) -> Result<ProjectDto, AppError> {
+pub fn create_project(db: &AppDatabase, input: CreateProjectInput) -> Result<ProjectDto, AppError> {
     let name = validate_name(&input.name)?;
     let description = validate_description(input.description)?;
     let color = validate_color(input.color.as_deref())?;
@@ -180,15 +172,10 @@ pub fn list_projects(
     }
 
     let status_filter = filter.status.as_deref().unwrap_or("active");
-    db.with_conn(|conn| {
-        projects_repo::list_projects(conn, status_filter, filter.query.as_deref())
-    })
+    db.with_conn(|conn| projects_repo::list_projects(conn, status_filter, filter.query.as_deref()))
 }
 
-pub fn update_project(
-    db: &AppDatabase,
-    input: UpdateProjectInput,
-) -> Result<ProjectDto, AppError> {
+pub fn update_project(db: &AppDatabase, input: UpdateProjectInput) -> Result<ProjectDto, AppError> {
     let name = validate_name(&input.name)?;
     let description = validate_description(input.description)?;
     let color = validate_color(Some(&input.color))?;
@@ -482,7 +469,10 @@ mod tests {
         ));
 
         delete_project(&db, &second.id).unwrap();
-        assert!(marker.exists(), "delete_project must never touch disk files");
+        assert!(
+            marker.exists(),
+            "delete_project must never touch disk files"
+        );
 
         let restored = set_project_status(&db, &first.id, ProjectStatus::Active).unwrap();
         assert_eq!(restored.status, ProjectStatus::Active);

@@ -62,7 +62,9 @@ fn validate_title(raw: &str) -> Result<String, AppError> {
     let trimmed = raw.trim();
     let len = trimmed.chars().count();
     if len == 0 {
-        return Err(AppError::validation("El título de la tarea es obligatorio."));
+        return Err(AppError::validation(
+            "El título de la tarea es obligatorio.",
+        ));
     }
     if len > 160 {
         return Err(AppError::validation(
@@ -100,9 +102,8 @@ fn validate_date(raw: Option<String>) -> Result<Option<String>, AppError> {
     let Some(value) = trim_to_option(raw) else {
         return Ok(None);
     };
-    let date = NaiveDate::parse_from_str(&value, "%Y-%m-%d").map_err(|_| {
-        AppError::validation("La fecha programada debe tener formato YYYY-MM-DD.")
-    })?;
+    let date = NaiveDate::parse_from_str(&value, "%Y-%m-%d")
+        .map_err(|_| AppError::validation("La fecha programada debe tener formato YYYY-MM-DD."))?;
     Ok(Some(date.format("%Y-%m-%d").to_string()))
 }
 
@@ -398,8 +399,14 @@ mod tests {
         assert_eq!(updated.created_at, created.created_at);
 
         delete_task(&db, &created.id).unwrap();
-        assert!(matches!(get_task(&db, &created.id), Err(AppError::TaskNotFound(_))));
-        assert!(matches!(delete_task(&db, &created.id), Err(AppError::TaskNotFound(_))));
+        assert!(matches!(
+            get_task(&db, &created.id),
+            Err(AppError::TaskNotFound(_))
+        ));
+        assert!(matches!(
+            delete_task(&db, &created.id),
+            Err(AppError::TaskNotFound(_))
+        ));
         assert!(matches!(
             update_task(
                 &db,
@@ -436,7 +443,10 @@ mod tests {
         assert_validation(e, "El título de la tarea es obligatorio.");
 
         let e = create_task(&db, input(&p.id, &"a".repeat(161))).unwrap_err();
-        assert_validation(e, "El título de la tarea no puede superar los 160 caracteres.");
+        assert_validation(
+            e,
+            "El título de la tarea no puede superar los 160 caracteres.",
+        );
         assert!(create_task(&db, input(&p.id, &"ñ".repeat(160))).is_ok());
 
         let mut i = input(&p.id, "T");
@@ -524,7 +534,12 @@ mod tests {
         let (pa, _da) = project(&db, "Alfa");
         let (pb, _db2) = project(&db, "Beta");
 
-        let mk = |pid: &str, title: &str, st: TaskStatus, pr: TaskPriority, date: Option<&str>, t: Option<(&str, &str)>| {
+        let mk = |pid: &str,
+                  title: &str,
+                  st: TaskStatus,
+                  pr: TaskPriority,
+                  date: Option<&str>,
+                  t: Option<(&str, &str)>| {
             let mut i = input(pid, title);
             i.status = Some(st);
             i.priority = Some(pr);
@@ -536,13 +551,62 @@ mod tests {
             create_task(&db, i).unwrap()
         };
 
-        let t_unsched = mk(&pa.id, "Sin fecha", TaskStatus::Todo, TaskPriority::Low, None, None);
-        let t_late = mk(&pa.id, "Tarde", TaskStatus::Todo, TaskPriority::Medium, Some("2026-03-06"), None);
-        let t_full_low = mk(&pa.id, "Dia completo", TaskStatus::InProgress, TaskPriority::Low, Some("2026-03-05"), None);
-        let t_full_crit = mk(&pa.id, "Dia critico", TaskStatus::Blocked, TaskPriority::Critical, Some("2026-03-05"), None);
-        let t_timed = mk(&pa.id, "Con hora", TaskStatus::Todo, TaskPriority::High, Some("2026-03-05"), Some(("09:00", "10:00")));
-        let t_done = mk(&pb.id, "Hecha", TaskStatus::Done, TaskPriority::High, Some("2026-03-07"), None);
-        let t_canc = mk(&pb.id, "Cancelada", TaskStatus::Cancelled, TaskPriority::Low, None, None);
+        let t_unsched = mk(
+            &pa.id,
+            "Sin fecha",
+            TaskStatus::Todo,
+            TaskPriority::Low,
+            None,
+            None,
+        );
+        let t_late = mk(
+            &pa.id,
+            "Tarde",
+            TaskStatus::Todo,
+            TaskPriority::Medium,
+            Some("2026-03-06"),
+            None,
+        );
+        let t_full_low = mk(
+            &pa.id,
+            "Dia completo",
+            TaskStatus::InProgress,
+            TaskPriority::Low,
+            Some("2026-03-05"),
+            None,
+        );
+        let t_full_crit = mk(
+            &pa.id,
+            "Dia critico",
+            TaskStatus::Blocked,
+            TaskPriority::Critical,
+            Some("2026-03-05"),
+            None,
+        );
+        let t_timed = mk(
+            &pa.id,
+            "Con hora",
+            TaskStatus::Todo,
+            TaskPriority::High,
+            Some("2026-03-05"),
+            Some(("09:00", "10:00")),
+        );
+        let t_done = mk(
+            &pb.id,
+            "Hecha",
+            TaskStatus::Done,
+            TaskPriority::High,
+            Some("2026-03-07"),
+            None,
+        );
+        let t_canc = mk(
+            &pb.id,
+            "Cancelada",
+            TaskStatus::Cancelled,
+            TaskPriority::Low,
+            None,
+            None,
+        );
 
         // Orden: fecha asc (NULL al final), hora (NULL primero), prioridad
         let all = list_tasks(&db, None).unwrap();
@@ -567,22 +631,39 @@ mod tests {
 
         let f = |f: ListTasksFilter| list_tasks(&db, Some(f)).unwrap();
 
-        let r = f(ListTasksFilter { project_ids: Some(vec![pb.id.clone()]), ..Default::default() });
+        let r = f(ListTasksFilter {
+            project_ids: Some(vec![pb.id.clone()]),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 2);
         assert!(r.iter().all(|t| t.project_id == pb.id));
 
-        let r = f(ListTasksFilter { statuses: Some(vec![TaskStatus::Blocked, TaskStatus::Done]), ..Default::default() });
+        let r = f(ListTasksFilter {
+            statuses: Some(vec![TaskStatus::Blocked, TaskStatus::Done]),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 2);
 
-        let r = f(ListTasksFilter { priorities: Some(vec![TaskPriority::Critical]), ..Default::default() });
+        let r = f(ListTasksFilter {
+            priorities: Some(vec![TaskPriority::Critical]),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].id, t_full_crit.id);
 
-        let r = f(ListTasksFilter { hide_completed: Some(true), ..Default::default() });
+        let r = f(ListTasksFilter {
+            hide_completed: Some(true),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 5);
-        assert!(r.iter().all(|t| t.status != TaskStatus::Done && t.status != TaskStatus::Cancelled));
+        assert!(r
+            .iter()
+            .all(|t| t.status != TaskStatus::Done && t.status != TaskStatus::Cancelled));
 
-        let r = f(ListTasksFilter { only_unscheduled: Some(true), ..Default::default() });
+        let r = f(ListTasksFilter {
+            only_unscheduled: Some(true),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 2);
 
         let r = f(ListTasksFilter {
@@ -593,12 +674,21 @@ mod tests {
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].id, t_late.id);
 
-        let r = f(ListTasksFilter { date_from: s("2026-03-06"), ..Default::default() });
+        let r = f(ListTasksFilter {
+            date_from: s("2026-03-06"),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 2);
-        let r = f(ListTasksFilter { date_to: s("2026-03-05"), ..Default::default() });
+        let r = f(ListTasksFilter {
+            date_to: s("2026-03-05"),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 3);
 
-        let r = f(ListTasksFilter { query: s("  con HORA "), ..Default::default() });
+        let r = f(ListTasksFilter {
+            query: s("  con HORA "),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].id, t_timed.id);
 
@@ -607,23 +697,39 @@ mod tests {
         i.ticket = s("ABC-123");
         i.notes = s("revisar banner");
         let with_meta = create_task(&db, i).unwrap();
-        let r = f(ListTasksFilter { query: s("abc-1"), ..Default::default() });
+        let r = f(ListTasksFilter {
+            query: s("abc-1"),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].id, with_meta.id);
-        let r = f(ListTasksFilter { query: s("BANNER"), ..Default::default() });
+        let r = f(ListTasksFilter {
+            query: s("BANNER"),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].id, with_meta.id);
         // comodines literales
-        assert!(f(ListTasksFilter { query: s("%"), ..Default::default() }).is_empty());
+        assert!(f(ListTasksFilter {
+            query: s("%"),
+            ..Default::default()
+        })
+        .is_empty());
 
         // Proyectos archivados
         project_service::set_project_status(&db, &pb.id, ProjectStatus::Archived).unwrap();
         let r = list_tasks(&db, None).unwrap();
         assert!(r.iter().all(|t| t.project_id == pa.id));
         assert_eq!(r.len(), 6);
-        let r = f(ListTasksFilter { include_archived_projects: Some(true), ..Default::default() });
+        let r = f(ListTasksFilter {
+            include_archived_projects: Some(true),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 8);
-        let r = f(ListTasksFilter { include_archived_projects: Some(false), ..Default::default() });
+        let r = f(ListTasksFilter {
+            include_archived_projects: Some(false),
+            ..Default::default()
+        });
         assert_eq!(r.len(), 6);
     }
 
@@ -688,15 +794,19 @@ mod tests {
         assert_eq!(r.scheduled_date.as_deref(), Some("2026-04-10"));
         assert!(r.start_time.is_none() && r.end_time.is_none());
 
-        let r = schedule_task(&db, sched(Some("2026-04-10"), Some("08:00"), Some("09:15"))).unwrap();
+        let r =
+            schedule_task(&db, sched(Some("2026-04-10"), Some("08:00"), Some("09:15"))).unwrap();
         assert_eq!(r.start_time.as_deref(), Some("08:00"));
         assert_eq!(r.end_time.as_deref(), Some("09:15"));
 
-        let r = schedule_task(&db, sched(Some("2026-04-11"), Some("14:00"), Some("15:00"))).unwrap();
+        let r =
+            schedule_task(&db, sched(Some("2026-04-11"), Some("14:00"), Some("15:00"))).unwrap();
         assert_eq!(r.scheduled_date.as_deref(), Some("2026-04-11"));
         assert_eq!(r.start_time.as_deref(), Some("14:00"));
 
-        assert!(schedule_task(&db, sched(Some("2026-04-11"), Some("15:00"), Some("14:00"))).is_err());
+        assert!(
+            schedule_task(&db, sched(Some("2026-04-11"), Some("15:00"), Some("14:00"))).is_err()
+        );
         assert!(schedule_task(&db, sched(Some("2026-04-11"), Some("15:00"), None)).is_err());
 
         // Desprogramar ignora horas recibidas
@@ -708,7 +818,12 @@ mod tests {
         assert!(matches!(
             schedule_task(
                 &db,
-                ScheduleTaskInput { id: "x".into(), scheduled_date: None, start_time: None, end_time: None }
+                ScheduleTaskInput {
+                    id: "x".into(),
+                    scheduled_date: None,
+                    start_time: None,
+                    end_time: None
+                }
             ),
             Err(AppError::TaskNotFound(_))
         ));
@@ -770,6 +885,9 @@ mod tests {
         project_service::delete_project(&db, &pa.id).unwrap();
         assert_eq!(count_project_tasks(&db, &pa.id).unwrap(), 0);
         assert_eq!(count_project_tasks(&db, &pb.id).unwrap(), 1);
-        assert!(matches!(get_task(&db, &a1.id), Err(AppError::TaskNotFound(_))));
+        assert!(matches!(
+            get_task(&db, &a1.id),
+            Err(AppError::TaskNotFound(_))
+        ));
     }
 }

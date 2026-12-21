@@ -142,7 +142,11 @@ fn parse_server(name: &str, entry: &Map<String, Value>) -> Option<McpServerConfi
         let args = entry
             .get("args")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
             .unwrap_or_default();
         let env = string_map(entry.get("env"));
         let env_keys: Vec<String> = env.keys().cloned().collect();
@@ -179,8 +183,9 @@ pub fn load_mcp_config_from_path(path: &Path) -> Result<McpConfig, AppError> {
     }
     let raw = std::fs::read_to_string(path)
         .map_err(|_| AppError::mcp_config("No se pudo leer el archivo de configuración MCP."))?;
-    let root: Value = serde_json::from_str(&raw)
-        .map_err(|_| AppError::mcp_config("El archivo de configuración MCP no es un JSON válido."))?;
+    let root: Value = serde_json::from_str(&raw).map_err(|_| {
+        AppError::mcp_config("El archivo de configuración MCP no es un JSON válido.")
+    })?;
     let root = root.as_object().ok_or_else(|| {
         AppError::mcp_config("El archivo de configuración MCP debe contener un objeto JSON.")
     })?;
@@ -210,7 +215,10 @@ pub fn load_mcp_config() -> Result<McpConfig, AppError> {
                 .ok_or_else(|| {
                     AppError::mcp_config("No se pudo resolver el directorio home del usuario.")
                 })?;
-            PathBuf::from(home).join(".gemini").join("config").join("mcp_config.json")
+            PathBuf::from(home)
+                .join(".gemini")
+                .join("config")
+                .join("mcp_config.json")
         }
     };
     load_mcp_config_from_path(&path)
@@ -236,9 +244,7 @@ pub fn servers_summary(config: &McpConfig) -> Vec<McpServerSummaryDto> {
         .iter()
         .map(|s| {
             let (transport, command, url) = match &s.transport {
-                McpTransportConfig::Stdio { command, .. } => {
-                    ("stdio", Some(command.clone()), None)
-                }
+                McpTransportConfig::Stdio { command, .. } => ("stdio", Some(command.clone()), None),
                 McpTransportConfig::Http { url, .. } => ("http", None, Some(sanitize_url(url))),
             };
             McpServerSummaryDto {
@@ -285,7 +291,10 @@ mod tests {
             _ => panic!("esperaba stdio"),
         }
         assert_eq!(s.env_keys, vec!["MODE", "TEABLE_API_KEY"]);
-        assert!(cfg.servers.iter().any(|s| matches!(s.transport, McpTransportConfig::Http { .. })));
+        assert!(cfg
+            .servers
+            .iter()
+            .any(|s| matches!(s.transport, McpTransportConfig::Http { .. })));
     }
 
     #[test]
@@ -320,21 +329,28 @@ mod tests {
         assert!(matches!(err, AppError::McpConfig(_)));
         assert!(load_mcp_config_from_path(&write(&dir, "[1]")).is_err());
         assert!(load_mcp_config_from_path(&write(&dir, r#"{"mcpServers":[]}"#)).is_err());
-        assert!(load_mcp_config_from_path(&write(&dir, "{}")).unwrap().servers.is_empty());
+        assert!(load_mcp_config_from_path(&write(&dir, "{}"))
+            .unwrap()
+            .servers
+            .is_empty());
     }
 
     #[test]
     fn redactor_removes_literal_and_bearer() {
         let dir = tempfile::tempdir().unwrap();
         let cfg = load_mcp_config_from_path(&write(&dir, SAMPLE)).unwrap();
-        let out = cfg.redactor.redact("fallo con secret-value-xyz y Bearer tok123 fin");
+        let out = cfg
+            .redactor
+            .redact("fallo con secret-value-xyz y Bearer tok123 fin");
         assert!(!out.contains("secret-value-xyz"));
         assert!(!out.contains("tok123"));
         assert!(out.contains("<REDACTED>"));
         let out = SecretRedactor::default().redact("h: bearer abc999, ok");
         assert_eq!(out, "h: bearer <REDACTED>, ok");
         assert_eq!(
-            SecretRedactor::default().redact_optional(Some("Bearer zzz")).as_deref(),
+            SecretRedactor::default()
+                .redact_optional(Some("Bearer zzz"))
+                .as_deref(),
             Some("Bearer <REDACTED>")
         );
         assert_eq!(SecretRedactor::default().redact_optional(None), None);

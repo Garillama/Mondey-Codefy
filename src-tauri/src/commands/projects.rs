@@ -62,10 +62,7 @@ pub fn set_project_status(
 }
 
 #[tauri::command]
-pub fn delete_project(
-    db: State<'_, AppDatabase>,
-    id: String,
-) -> Result<(), CommandErrorDto> {
+pub fn delete_project(db: State<'_, AppDatabase>, id: String) -> Result<(), CommandErrorDto> {
     project_service::delete_project(&db, &id).map_err(CommandErrorDto::from)
 }
 

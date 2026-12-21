@@ -182,8 +182,7 @@ fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskDto> {
         project_status: ProjectStatus::from_db(&project_status_raw)
             .unwrap_or(ProjectStatus::Active),
         project_folder_path: row.get(5)?,
-        project_folder_health: FolderHealth::from_db(&health_raw)
-            .unwrap_or(FolderHealth::NotFound),
+        project_folder_health: FolderHealth::from_db(&health_raw).unwrap_or(FolderHealth::NotFound),
         title: row.get(7)?,
         ticket: row.get(8)?,
         notes: row.get(9)?,
@@ -259,7 +258,12 @@ pub fn list_tasks(conn: &Connection, filter: &ListTasksFilter) -> Result<Vec<Tas
     }
 
     if let Some(ids) = filter.project_ids.as_ref().filter(|v| !v.is_empty()) {
-        push_in_clause(&mut conditions, &mut values, "t.project_id", ids.iter().cloned());
+        push_in_clause(
+            &mut conditions,
+            &mut values,
+            "t.project_id",
+            ids.iter().cloned(),
+        );
     }
     if let Some(statuses) = filter.statuses.as_ref().filter(|v| !v.is_empty()) {
         push_in_clause(
@@ -293,7 +297,12 @@ pub fn list_tasks(conn: &Connection, filter: &ListTasksFilter) -> Result<Vec<Tas
         conditions.push(format!("t.scheduled_date <= ?{}", values.len()));
     }
 
-    if let Some(q) = filter.query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+    if let Some(q) = filter
+        .query
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+    {
         let escaped = q
             .replace('\\', "\\\\")
             .replace('%', "\\%")

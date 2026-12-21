@@ -92,7 +92,12 @@ mod tests {
         db.with_conn(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
             assert_eq!(version, 4);
-            for table in ["tasks", "project_sync_bindings", "sync_runs", "task_orca_links"] {
+            for table in [
+                "tasks",
+                "project_sync_bindings",
+                "sync_runs",
+                "task_orca_links",
+            ] {
                 let count: i64 = conn.query_row(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
                     [table],
