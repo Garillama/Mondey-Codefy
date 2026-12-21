@@ -105,8 +105,8 @@
 
 **Independent Test**: Filtrar por un proyecto específico, activar `"Ocultar completadas"` y buscar por texto, verificando que tanto las casillas del calendario como la bandeja `"Sin programar"` se actualizan al instante.
 
-- [ ] T023 [US4] (ChatGPT) Extend `CalendarToolbar` with search input, multi-project color filter pills, status/priority dropdown filters, and `"Ocultar completadas"` toggle in src/components/calendar/CalendarToolbar.tsx
-- [ ] T024 [US4] (Claude Sonnet) Wire filter state in `CalendarWorkspace` to `listTasks(filter)` across all calendar views and `UnscheduledTray` in src/components/calendar/CalendarWorkspace.tsx
+- [X] T023 [US4] (ChatGPT) Extend `CalendarToolbar` with search input, multi-project color filter pills, status/priority dropdown filters, and `"Ocultar completadas"` toggle in src/components/calendar/CalendarToolbar.tsx
+- [X] T024 [US4] (Claude Sonnet) Wire filter state in `CalendarWorkspace` to `listTasks(filter)` across all calendar views and `UnscheduledTray` in src/components/calendar/CalendarWorkspace.tsx
 
 **Checkpoint 5 (Gemini Carbon)**: Ejecutar `cargo check && cargo test && pnpm typecheck && pnpm test --run`.
 

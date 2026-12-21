@@ -14,12 +14,14 @@ import type { ProjectDto } from '../../types/project';
 import type {
   CalendarViewMode,
   CreateTaskInput,
+  ListTasksFilter,
   TaskDto,
   TaskStatus,
   UpdateTaskInput,
 } from '../../types/task';
 import { AgendaView } from './AgendaView';
-import { CalendarToolbar } from './CalendarToolbar';
+import { CalendarToolbar, DEFAULT_CALENDAR_FILTERS } from './CalendarToolbar';
+import type { CalendarFilters } from './CalendarToolbar';
 import { MonthView } from './MonthView';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TaskFormDialog } from './TaskFormDialog';
@@ -32,6 +34,17 @@ export interface CalendarWorkspaceProps {
   onUnscheduledCountChange?: (count: number) => void;
 }
 
+export function buildListFilter(filters: CalendarFilters): ListTasksFilter {
+  const result: ListTasksFilter = {};
+  if (filters.projectIds.length > 0) result.projectIds = filters.projectIds;
+  if (filters.statuses.length > 0) result.statuses = filters.statuses;
+  if (filters.priorities.length > 0) result.priorities = filters.priorities;
+  if (filters.hideCompleted) result.hideCompleted = true;
+  const query = filters.query.trim();
+  if (query !== '') result.query = query;
+  return result;
+}
+
 export function CalendarWorkspace({
   activeProjects,
   onOpenProjects,
@@ -39,6 +52,12 @@ export function CalendarWorkspace({
 }: CalendarWorkspaceProps) {
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
   const [viewDate, setViewDate] = useState<Date>(() => new Date());
+  const [filters, setFilters] = useState<CalendarFilters>(() => ({
+    ...DEFAULT_CALENDAR_FILTERS,
+    projectIds: [],
+    statuses: [],
+    priorities: [],
+  }));
   const [tasks, setTasks] = useState<TaskDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -51,8 +70,9 @@ export function CalendarWorkspace({
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      setLoading(true);
       try {
-        const items = await listTasks();
+        const items = await listTasks(buildListFilter(filters));
         if (!cancelled) setTasks(items);
       } catch (err) {
         if (!cancelled) setErrorBanner(parseCommandError(err).message);
@@ -64,7 +84,7 @@ export function CalendarWorkspace({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [filters]);
 
   useEffect(() => {
     onUnscheduledCountChange?.(tasks.filter((t) => t.scheduledDate === null).length);
@@ -78,7 +98,7 @@ export function CalendarWorkspace({
 
   async function handleCreateTask(input: CreateTaskInput): Promise<void> {
     await createTask(input);
-    const updated = await listTasks();
+    const updated = await listTasks(buildListFilter(filters));
     setTasks(updated);
     setErrorBanner(null);
   }
@@ -147,6 +167,9 @@ export function CalendarWorkspace({
         onToday={() => setViewDate(new Date())}
         onNext={() => setViewDate((prev) => shiftViewDate(prev, viewMode, 1))}
         onNewTask={() => openTaskForm(null, null)}
+        projects={activeProjects}
+        filters={filters}
+        onFiltersChange={setFilters}
       />
 
       {errorBanner && (

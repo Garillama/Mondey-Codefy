@@ -2,7 +2,31 @@ import type { JSX } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 
 import { formatDayTitle, formatMonthTitle, formatWeekTitle } from '../../lib/calendar-dates';
-import { CALENDAR_VIEW_MODE_OPTIONS, type CalendarViewMode } from '../../types/task';
+import type { ProjectDto } from '../../types/project';
+import {
+  CALENDAR_VIEW_MODE_OPTIONS,
+  TASK_PRIORITY_OPTIONS,
+  TASK_STATUS_OPTIONS,
+  type CalendarViewMode,
+  type TaskPriority,
+  type TaskStatus,
+} from '../../types/task';
+
+export interface CalendarFilters {
+  query: string;
+  projectIds: string[];
+  statuses: TaskStatus[];
+  priorities: TaskPriority[];
+  hideCompleted: boolean;
+}
+
+export const DEFAULT_CALENDAR_FILTERS: CalendarFilters = {
+  query: '',
+  projectIds: [],
+  statuses: [],
+  priorities: [],
+  hideCompleted: false,
+};
 
 export interface CalendarToolbarProps {
   viewMode: CalendarViewMode;
@@ -12,6 +36,9 @@ export interface CalendarToolbarProps {
   onToday: () => void;
   onNext: () => void;
   onNewTask: () => void;
+  projects?: ProjectDto[];
+  filters?: CalendarFilters;
+  onFiltersChange?: (filters: CalendarFilters) => void;
 }
 
 const titleFormatters = {
@@ -29,7 +56,17 @@ export function CalendarToolbar({
   onToday,
   onNext,
   onNewTask,
+  projects = [],
+  filters = DEFAULT_CALENDAR_FILTERS,
+  onFiltersChange,
 }: CalendarToolbarProps): JSX.Element {
+  const hasFilters =
+    filters.query !== '' ||
+    filters.projectIds.length > 0 ||
+    filters.statuses.length > 0 ||
+    filters.priorities.length > 0 ||
+    filters.hideCompleted;
+
   return (
     <header className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -91,6 +128,99 @@ export function CalendarToolbar({
             Nueva tarea
           </button>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700">
+        <input
+          type="search"
+          aria-label="Buscar tareas"
+          placeholder="Buscar por título, ticket o notas..."
+          value={filters.query}
+          onChange={(event) => onFiltersChange?.({ ...filters, query: event.target.value })}
+          className="min-w-0 flex-auto rounded-lg border border-slate-200 bg-white px-3 py-2"
+        />
+        {projects.length > 0 && (
+          <div role="group" aria-label="Filtrar por proyecto" className="flex flex-wrap gap-2">
+            {projects.map((project) => {
+              const selected = filters.projectIds.includes(project.id);
+              return (
+                <button
+                  key={project.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() =>
+                    onFiltersChange?.({
+                      ...filters,
+                      projectIds: selected
+                        ? filters.projectIds.filter((id) => id !== project.id)
+                        : [...filters.projectIds, project.id],
+                    })
+                  }
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 font-medium hover:bg-slate-50 aria-pressed:border-blue-500 aria-pressed:bg-blue-50 aria-pressed:text-blue-800"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: project.color }}
+                  />
+                  <span className="max-w-48 truncate" title={project.name}>{project.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <select
+          id="calendar-filter-status"
+          aria-label="Filtrar por estado"
+          value={filters.statuses[0] ?? ''}
+          onChange={({ target: { value } }) =>
+            onFiltersChange?.({ ...filters, statuses: value ? [value as TaskStatus] : [] })
+          }
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+        >
+          <option value="">Todos los estados</option>
+          {TASK_STATUS_OPTIONS.map(({ value, label }) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <select
+          id="calendar-filter-priority"
+          aria-label="Filtrar por prioridad"
+          value={filters.priorities[0] ?? ''}
+          onChange={({ target: { value } }) =>
+            onFiltersChange?.({ ...filters, priorities: value ? [value as TaskPriority] : [] })
+          }
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+        >
+          <option value="">Todas las prioridades</option>
+          {TASK_PRIORITY_OPTIONS.map(({ value, label }) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <label className="inline-flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={filters.hideCompleted}
+            onChange={(event) => onFiltersChange?.({ ...filters, hideCompleted: event.target.checked })}
+            className="h-4 w-4 accent-blue-600"
+          />
+          Ocultar completadas
+        </label>
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={() =>
+              onFiltersChange?.({
+                ...DEFAULT_CALENDAR_FILTERS,
+                projectIds: [],
+                statuses: [],
+                priorities: [],
+              })
+            }
+            className="font-medium text-blue-600 hover:underline"
+          >
+            Limpiar filtros
+          </button>
+        )}
       </div>
     </header>
   );
