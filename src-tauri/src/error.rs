@@ -12,6 +12,8 @@ pub enum CommandErrorCode {
     ProjectNotFound,
     StorageError,
     OsOpenError,
+    TaskNotFound,
+    ProjectArchived,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -48,6 +50,12 @@ pub enum AppError {
 
     #[error("{0}")]
     OsOpen(String),
+
+    #[error("{0}")]
+    TaskNotFound(String),
+
+    #[error("No se pueden asignar tareas a un proyecto archivado.")]
+    ProjectArchived,
 }
 
 impl AppError {
@@ -73,6 +81,10 @@ impl AppError {
 
     pub fn os_open(msg: impl Into<String>) -> Self {
         Self::OsOpen(msg.into())
+    }
+
+    pub fn task_not_found(msg: impl Into<String>) -> Self {
+        Self::TaskNotFound(msg.into())
     }
 }
 
@@ -127,6 +139,16 @@ impl From<AppError> for CommandErrorDto {
             AppError::OsOpen(message) => Self {
                 code: CommandErrorCode::OsOpenError,
                 message,
+                conflicting_project_name: None,
+            },
+            AppError::TaskNotFound(message) => Self {
+                code: CommandErrorCode::TaskNotFound,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::ProjectArchived => Self {
+                code: CommandErrorCode::ProjectArchived,
+                message: "No se pueden asignar tareas a un proyecto archivado.".to_string(),
                 conflicting_project_name: None,
             },
         }

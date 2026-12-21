@@ -31,6 +31,14 @@ pub fn run() {
             commands::projects::delete_project,
             commands::projects::revalidate_projects,
             commands::projects::open_project_folder,
+            commands::tasks::list_tasks,
+            commands::tasks::get_task,
+            commands::tasks::create_task,
+            commands::tasks::update_task,
+            commands::tasks::schedule_task,
+            commands::tasks::set_task_status,
+            commands::tasks::delete_task,
+            commands::tasks::count_project_tasks,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Mondey-Codefy");
