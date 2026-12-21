@@ -1,0 +1,134 @@
+use serde::Serialize;
+use thiserror::Error;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CommandErrorCode {
+    ValidationError,
+    DuplicateActiveFolder,
+    FolderNotFound,
+    FolderAccessDenied,
+    NotADirectory,
+    ProjectNotFound,
+    StorageError,
+    OsOpenError,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandErrorDto {
+    pub code: CommandErrorCode,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflicting_project_name: Option<String>,
+}
+
+#[derive(Debug, Error)]
+pub enum AppError {
+    #[error("{0}")]
+    Validation(String),
+
+    #[error("La carpeta ya está asignada al proyecto activo \"{conflicting_project_name}\".")]
+    DuplicateActiveFolder { conflicting_project_name: String },
+
+    #[error("{0}")]
+    FolderNotFound(String),
+
+    #[error("{0}")]
+    FolderAccessDenied(String),
+
+    #[error("{0}")]
+    NotADirectory(String),
+
+    #[error("{0}")]
+    ProjectNotFound(String),
+
+    #[error("Error interno de almacenamiento local.")]
+    Storage,
+
+    #[error("{0}")]
+    OsOpen(String),
+}
+
+impl AppError {
+    pub fn validation(msg: impl Into<String>) -> Self {
+        Self::Validation(msg.into())
+    }
+
+    pub fn folder_not_found(msg: impl Into<String>) -> Self {
+        Self::FolderNotFound(msg.into())
+    }
+
+    pub fn folder_access_denied(msg: impl Into<String>) -> Self {
+        Self::FolderAccessDenied(msg.into())
+    }
+
+    pub fn not_a_directory(msg: impl Into<String>) -> Self {
+        Self::NotADirectory(msg.into())
+    }
+
+    pub fn project_not_found(msg: impl Into<String>) -> Self {
+        Self::ProjectNotFound(msg.into())
+    }
+
+    pub fn os_open(msg: impl Into<String>) -> Self {
+        Self::OsOpen(msg.into())
+    }
+}
+
+impl From<rusqlite::Error> for AppError {
+    fn from(_err: rusqlite::Error) -> Self {
+        Self::Storage
+    }
+}
+
+impl From<AppError> for CommandErrorDto {
+    fn from(err: AppError) -> Self {
+        match err {
+            AppError::Validation(message) => Self {
+                code: CommandErrorCode::ValidationError,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::DuplicateActiveFolder {
+                conflicting_project_name,
+            } => Self {
+                code: CommandErrorCode::DuplicateActiveFolder,
+                message: format!(
+                    "La carpeta ya está asignada al proyecto activo \"{conflicting_project_name}\"."
+                ),
+                conflicting_project_name: Some(conflicting_project_name),
+            },
+            AppError::FolderNotFound(message) => Self {
+                code: CommandErrorCode::FolderNotFound,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::FolderAccessDenied(message) => Self {
+                code: CommandErrorCode::FolderAccessDenied,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::NotADirectory(message) => Self {
+                code: CommandErrorCode::NotADirectory,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::ProjectNotFound(message) => Self {
+                code: CommandErrorCode::ProjectNotFound,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::Storage => Self {
+                code: CommandErrorCode::StorageError,
+                message: "Ocurrió un error al acceder a la base de datos local.".to_string(),
+                conflicting_project_name: None,
+            },
+            AppError::OsOpen(message) => Self {
+                code: CommandErrorCode::OsOpenError,
+                message,
+                conflicting_project_name: None,
+            },
+        }
+    }
+}
