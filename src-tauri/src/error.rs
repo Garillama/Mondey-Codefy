@@ -19,6 +19,10 @@ pub enum CommandErrorCode {
     McpProtocolError,
     SyncBindingNotFound,
     SyncError,
+    OrcaCliNotFound,
+    OrcaCommandError,
+    OrcaInvalidOutput,
+    OrcaTaskLinkNotFound,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -76,6 +80,18 @@ pub enum AppError {
 
     #[error("{0}")]
     SyncError(String),
+
+    #[error("{0}")]
+    OrcaCliNotFound(String),
+
+    #[error("{0}")]
+    OrcaCommandError(String),
+
+    #[error("{0}")]
+    OrcaInvalidOutput(String),
+
+    #[error("{0}")]
+    OrcaTaskLinkNotFound(String),
 }
 
 impl AppError {
@@ -125,6 +141,22 @@ impl AppError {
 
     pub fn sync_error(msg: impl Into<String>) -> Self {
         Self::SyncError(msg.into())
+    }
+
+    pub fn orca_cli_not_found(msg: impl Into<String>) -> Self {
+        Self::OrcaCliNotFound(msg.into())
+    }
+
+    pub fn orca_command_error(msg: impl Into<String>) -> Self {
+        Self::OrcaCommandError(msg.into())
+    }
+
+    pub fn orca_invalid_output(msg: impl Into<String>) -> Self {
+        Self::OrcaInvalidOutput(msg.into())
+    }
+
+    pub fn orca_task_link_not_found(msg: impl Into<String>) -> Self {
+        Self::OrcaTaskLinkNotFound(msg.into())
     }
 }
 
@@ -213,6 +245,26 @@ impl From<AppError> for CommandErrorDto {
             },
             AppError::SyncError(message) => Self {
                 code: CommandErrorCode::SyncError,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::OrcaCliNotFound(message) => Self {
+                code: CommandErrorCode::OrcaCliNotFound,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::OrcaCommandError(message) => Self {
+                code: CommandErrorCode::OrcaCommandError,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::OrcaInvalidOutput(message) => Self {
+                code: CommandErrorCode::OrcaInvalidOutput,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::OrcaTaskLinkNotFound(message) => Self {
+                code: CommandErrorCode::OrcaTaskLinkNotFound,
                 message,
                 conflicting_project_name: None,
             },

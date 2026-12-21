@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 
 import { formatTimeRange, isTaskOverdue, validateTimeRange } from '../../lib/calendar-dates';
 import { parseCommandError } from '../../lib/tauri';
+import { ORCA_AGENT_OPTIONS, ORCA_AGENT_STATUS_LABELS, type OrcaAgentId } from '../../types/orca';
 import type { ProjectDto } from '../../types/project';
 import {
   TASK_PRIORITY_LABELS,
@@ -23,9 +24,21 @@ export interface TaskDetailDrawerProps {
   onStatusChange: (taskId: string, status: TaskStatus) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
   onOpenFolder: (projectId: string) => Promise<void>;
+  onRegisterInOrca?: (projectId: string) => Promise<void>;
+  onCreateWorktree?: (taskId: string) => Promise<void>;
+  onLaunchAgent?: (taskId: string, agent: OrcaAgentId) => Promise<void>;
+  onRefreshOrcaLinks?: () => Promise<void>;
 }
 
-type Action = 'saving' | 'updatingStatus' | 'priority' | 'deleting' | 'opening';
+type Action = 'saving' | 'updatingStatus' | 'priority' | 'deleting' | 'opening'
+  | 'orcaRegister' | 'orcaWorktree' | 'orcaLaunch' | 'orcaRefresh';
+
+const orcaNotices: Partial<Record<Action, string>> = {
+  orcaRegister: 'Proyecto registrado en Orca.',
+  orcaWorktree: 'Worktree creado en Orca.',
+  orcaLaunch: 'Agente lanzado en Orca.',
+  orcaRefresh: 'Estado de Orca actualizado.',
+};
 
 const fieldClass =
   'mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none';
@@ -56,7 +69,12 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps): JSX.Element | nu
 
 function TaskPanel({
   task, projects, onClose, onUpdate, onStatusChange, onDelete, onOpenFolder,
+  onRegisterInOrca, onCreateWorktree, onLaunchAgent, onRefreshOrcaLinks,
 }: TaskDetailDrawerProps & { task: TaskDto }): JSX.Element {
+  const link = task.orcaLink;
+  const linkedAgent = ORCA_AGENT_OPTIONS.find(option => option.value === link?.agentName)?.value ?? 'claude';
+  const [agent, setAgent] = useState<OrcaAgentId>(linkedAgent);
+  const [orcaNotice, setOrcaNotice] = useState<string | null>(null);
   const [changes, setChanges] = useState<Partial<UpdateTaskInput>>({});
   const [pending, setPending] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,14 +98,18 @@ function TaskPanel({
     }
     setError(null);
     setConfirming(false);
+    setAgent(linkedAgent);
+    setOrcaNotice(null);
   }, [task.id, task.updatedAt]);
 
   async function run(action: Action, perform: () => Promise<void>) {
     if (busy) return;
     setPending(action);
     setError(null);
+    setOrcaNotice(null);
     try {
       await perform();
+      setOrcaNotice(orcaNotices[action] ?? null);
     } catch (cause) {
       quickChange.current = null;
       setError(parseCommandError(cause).message);
@@ -194,6 +216,45 @@ function TaskPanel({
               onClick={() => run('opening', () => onOpenFolder(task.projectId))}>
               {pending === 'opening' ? 'Abriendo...' : 'Abrir carpeta'}
             </button>
+          </section>
+
+          <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+            <h3 className="font-semibold text-slate-900">Orca</h3>
+            {link ? (
+              <div className="space-y-1 wrap-anywhere">
+                <p data-orca-panel-status={link.agentStatus} className="font-medium">
+                  {ORCA_AGENT_STATUS_LABELS[link.agentStatus]}
+                </p>
+                {link.worktreePath && <p className="font-mono text-xs">{link.worktreePath}</p>}
+                {link.branch && <p>Rama: <code>{link.branch}</code></p>}
+                {link.agentName && <p>Agente: {link.agentName}</p>}
+              </div>
+            ) : <p>Sin worktree vinculado</p>}
+            <label htmlFor="task-orca-agent" className="block font-medium">Agente de Orca
+              <select id="task-orca-agent" aria-label="Agente de Orca" className={fieldClass}
+                value={agent} disabled={busy} onChange={e => setAgent(e.target.value as OrcaAgentId)}>
+                {ORCA_AGENT_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={quickClass} disabled={busy || !onRegisterInOrca}
+                onClick={() => onRegisterInOrca && run('orcaRegister', () => onRegisterInOrca(task.projectId))}>
+                {pending === 'orcaRegister' ? 'Registrando...' : 'Registrar en Orca'}
+              </button>
+              <button type="button" className={quickClass} disabled={busy || !onCreateWorktree}
+                onClick={() => onCreateWorktree && run('orcaWorktree', () => onCreateWorktree(task.id))}>
+                {pending === 'orcaWorktree' ? 'Creando...' : 'Crear worktree'}
+              </button>
+              <button type="button" className={primaryClass} disabled={busy || !onLaunchAgent}
+                onClick={() => onLaunchAgent && run('orcaLaunch', () => onLaunchAgent(task.id, agent))}>
+                {pending === 'orcaLaunch' ? 'Lanzando...' : link ? 'Retomar en Orca' : 'Trabajar en Orca'}
+              </button>
+              <button type="button" className={quickClass} disabled={busy || !onRefreshOrcaLinks}
+                onClick={() => onRefreshOrcaLinks && run('orcaRefresh', onRefreshOrcaLinks)}>
+                {pending === 'orcaRefresh' ? 'Actualizando...' : 'Actualizar estado'}
+              </button>
+            </div>
+            {orcaNotice && <p role="status" className="font-medium text-green-700">{orcaNotice}</p>}
           </section>
 
           <form onSubmit={event => { event.preventDefault(); save(); }}>

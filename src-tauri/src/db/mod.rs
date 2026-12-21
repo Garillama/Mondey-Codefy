@@ -1,3 +1,4 @@
+pub mod orca_repo;
 pub mod projects_repo;
 pub mod sync_repo;
 pub mod tasks_repo;
@@ -13,6 +14,7 @@ use crate::error::AppError;
 const MIGRATION_001: &str = include_str!("migrations/001_create_projects.sql");
 const MIGRATION_002: &str = include_str!("migrations/002_create_tasks.sql");
 const MIGRATION_003: &str = include_str!("migrations/003_create_sync_tables.sql");
+const MIGRATION_004: &str = include_str!("migrations/004_create_orca_links.sql");
 
 /// Gestor de conexión SQLite local en modo WAL con migraciones versionadas.
 pub struct AppDatabase {
@@ -59,6 +61,12 @@ impl AppDatabase {
             tx.execute_batch("PRAGMA user_version = 3;")?;
             tx.commit()?;
         }
+        if version < 4 {
+            let tx = conn.transaction()?;
+            tx.execute_batch(MIGRATION_004)?;
+            tx.execute_batch("PRAGMA user_version = 4;")?;
+            tx.commit()?;
+        }
 
         Ok(Self {
             conn: Mutex::new(conn),
@@ -79,12 +87,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn open_in_memory_aplica_migracion_3_y_crea_tablas_de_sync() {
+    fn open_in_memory_aplica_migracion_4_y_crea_tablas() {
         let db = AppDatabase::open_in_memory().expect("abre la base en memoria");
         db.with_conn(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-            assert_eq!(version, 3);
-            for table in ["tasks", "project_sync_bindings", "sync_runs"] {
+            assert_eq!(version, 4);
+            for table in ["tasks", "project_sync_bindings", "sync_runs", "task_orca_links"] {
                 let count: i64 = conn.query_row(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
                     [table],

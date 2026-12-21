@@ -47,6 +47,10 @@ pub fn run() {
             commands::sync::delete_project_binding,
             commands::sync::sync_project_tasks,
             commands::sync::list_sync_runs,
+            commands::orca::orca_register_project_folder,
+            commands::orca::orca_create_task_worktree,
+            commands::orca::orca_launch_task_agent,
+            commands::orca::orca_refresh_task_links,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Mondey-Codefy");

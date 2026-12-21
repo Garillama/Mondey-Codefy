@@ -1,3 +1,4 @@
+import type { TaskOrcaLinkDto } from './orca';
 import type { FolderHealth, ProjectStatus } from './project';
 
 export type TaskStatus =
@@ -34,6 +35,7 @@ export interface TaskDto {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  orcaLink?: TaskOrcaLinkDto | null;
 }
 
 export interface CreateTaskInput {

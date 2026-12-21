@@ -1,6 +1,7 @@
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::db::orca_repo::TaskOrcaLinkDto;
 use crate::error::AppError;
 use crate::services::folder_inspector::{FolderHealth, ProjectStatus};
 
@@ -96,6 +97,7 @@ pub struct TaskDto {
     pub completed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    pub orca_link: Option<TaskOrcaLinkDto>,
 }
 
 /// Registro de columnas de `tasks` sin metadatos de proyecto.
@@ -137,9 +139,13 @@ const SELECT_JOINED: &str = "
         t.id, t.project_id, p.name, p.color, p.status, p.folder_path, p.folder_health,
         t.title, t.ticket, t.notes, t.status, t.priority,
         t.scheduled_date, t.start_time, t.end_time,
-        t.external_source, t.external_id, t.completed_at, t.created_at, t.updated_at
+        t.external_source, t.external_id, t.completed_at, t.created_at, t.updated_at,
+        l.id, l.task_id, l.project_id, l.worktree_id, l.worktree_path, l.branch,
+        l.agent_name, l.agent_status, l.terminal_handle, l.last_activity_at,
+        l.created_at, l.updated_at
     FROM tasks t
     INNER JOIN projects p ON p.id = t.project_id
+    LEFT JOIN task_orca_links l ON l.task_id = t.id
 ";
 
 fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskDto> {
@@ -147,6 +153,26 @@ fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskDto> {
     let health_raw: String = row.get(6)?;
     let status_raw: String = row.get(10)?;
     let priority_raw: String = row.get(11)?;
+
+    let orca_link = match row.get::<_, Option<String>>(20)? {
+        Some(id) => Some(TaskOrcaLinkDto {
+            id,
+            task_id: row.get(21)?,
+            project_id: row.get(22)?,
+            worktree_id: row.get(23)?,
+            worktree_path: row.get(24)?,
+            branch: row.get(25)?,
+            agent_name: row.get(26)?,
+            agent_status: row
+                .get::<_, Option<String>>(27)?
+                .unwrap_or_else(|| "unknown".to_string()),
+            terminal_handle: row.get(28)?,
+            last_activity_at: row.get(29)?,
+            created_at: row.get(30)?,
+            updated_at: row.get(31)?,
+        }),
+        None => None,
+    };
 
     Ok(TaskDto {
         id: row.get(0)?,
@@ -171,6 +197,7 @@ fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskDto> {
         completed_at: row.get(17)?,
         created_at: row.get(18)?,
         updated_at: row.get(19)?,
+        orca_link,
     })
 }
 
@@ -390,4 +417,92 @@ pub fn count_by_project(conn: &Connection, project_id: &str) -> Result<i64, AppE
         |row| row.get::<_, i64>(0),
     )?;
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::orca_repo::{self, TaskOrcaLinkRecord};
+    use crate::db::AppDatabase;
+    use crate::services::project_service::{self, CreateProjectInput};
+    use crate::services::task_service::{self, CreateTaskInput};
+    use tempfile::tempdir;
+
+    #[test]
+    fn tareas_incluyen_orca_link_y_cascada() {
+        let db = AppDatabase::open_in_memory().unwrap();
+        let dir = tempdir().unwrap();
+        let p = project_service::create_project(
+            &db,
+            CreateProjectInput {
+                name: "P".to_string(),
+                description: None,
+                color: None,
+                folder_path: dir.path().to_string_lossy().into_owned(),
+            },
+        )
+        .unwrap();
+        let t = task_service::create_task(
+            &db,
+            CreateTaskInput {
+                project_id: p.id.clone(),
+                title: "Tarea".to_string(),
+                ticket: None,
+                notes: None,
+                status: None,
+                priority: None,
+                scheduled_date: None,
+                start_time: None,
+                end_time: None,
+            },
+        )
+        .unwrap();
+
+        db.with_conn(|c| {
+            assert!(find_by_id(c, &t.id)?.unwrap().orca_link.is_none());
+            let all = list_tasks(c, &ListTasksFilter::default())?;
+            assert_eq!(all.len(), 1);
+            assert!(all[0].orca_link.is_none());
+
+            orca_repo::upsert_link(
+                c,
+                &TaskOrcaLinkRecord {
+                    id: "l1".into(),
+                    task_id: t.id.clone(),
+                    project_id: p.id.clone(),
+                    worktree_id: Some("wt-1".into()),
+                    worktree_path: Some("/tmp/wt-1".into()),
+                    branch: Some("feat/a".into()),
+                    agent_name: Some("claude".into()),
+                    agent_status: "running".into(),
+                    terminal_handle: Some("term-1".into()),
+                    last_activity_at: Some("2026-01-01T00:00:00Z".into()),
+                    created_at: "2026-01-01T00:00:00Z".into(),
+                    updated_at: "2026-01-01T00:00:00Z".into(),
+                },
+            )?;
+
+            let one = find_by_id(c, &t.id)?.unwrap();
+            let l = one.orca_link.as_ref().unwrap();
+            assert_eq!(l.id, "l1");
+            assert_eq!(l.task_id, t.id);
+            assert_eq!(l.agent_status, "running");
+            assert_eq!(l.worktree_path.as_deref(), Some("/tmp/wt-1"));
+            assert_eq!(l.branch.as_deref(), Some("feat/a"));
+            assert_eq!(l.terminal_handle.as_deref(), Some("term-1"));
+
+            let all = list_tasks(c, &ListTasksFilter::default())?;
+            assert_eq!(all.len(), 1);
+            assert_eq!(all[0].orca_link.as_ref().unwrap().agent_status, "running");
+            let json = serde_json::to_value(&all[0]).unwrap();
+            assert_eq!(json["orcaLink"]["agentStatus"], "running");
+
+            assert!(delete_task(c, &t.id)?);
+            assert!(find_by_id(c, &t.id)?.is_none());
+            assert!(orca_repo::list_links(c, None)?.is_empty());
+            assert!(list_tasks(c, &ListTasksFilter::default())?.is_empty());
+            Ok(())
+        })
+        .unwrap();
+    }
 }

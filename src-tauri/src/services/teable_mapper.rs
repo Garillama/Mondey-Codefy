@@ -341,6 +341,7 @@ mod tests {
             completed_at: None,
             created_at: "x".into(),
             updated_at: "x".into(),
+            orca_link: None,
         }
     }
 

@@ -1,6 +1,7 @@
 import type { DragEvent, JSX } from 'react';
 
 import { formatTimeRange, isTaskOverdue } from '../../lib/calendar-dates';
+import { ORCA_AGENT_STATUS_LABELS, type OrcaAgentStatus } from '../../types/orca';
 import {
   TASK_DRAG_MIME,
   TASK_PRIORITY_LABELS,
@@ -8,6 +9,15 @@ import {
   isCompletedTaskStatus,
   type TaskDto,
 } from '../../types/task';
+
+const ORCA_STATUS_COLORS: Record<OrcaAgentStatus, string> = {
+  idle: 'bg-slate-100 text-slate-700',
+  running: 'bg-indigo-100 text-indigo-800',
+  waiting: 'bg-amber-100 text-amber-800',
+  done: 'bg-green-100 text-green-800',
+  failed: 'bg-red-100 text-red-800',
+  unknown: 'bg-slate-100 text-slate-700',
+};
 
 export interface TaskChipProps {
   task: TaskDto;
@@ -30,7 +40,9 @@ export function TaskChip({
   const priority = TASK_PRIORITY_LABELS[task.priority];
   const overdue = isTaskOverdue(task);
   const time = task.startTime ? formatTimeRange(task.startTime, task.endTime) : null;
-  const label = [task.title, status, `Prioridad ${priority}`, overdue && 'Vencida', time, task.ticket]
+  const { orcaLink } = task;
+  const orcaLabel = orcaLink && `Orca · ${ORCA_AGENT_STATUS_LABELS[orcaLink.agentStatus]}`;
+  const label = [task.title, status, `Prioridad ${priority}`, overdue && 'Vencida', time, task.ticket, orcaLabel]
     .filter(Boolean)
     .join(' · ');
 
@@ -88,6 +100,17 @@ export function TaskChip({
         </span>
         {overdue && (
           <span className="rounded bg-red-100 px-1 font-semibold text-red-800">Vencida</span>
+        )}
+        {orcaLink && (
+          <span
+            data-orca-status={orcaLink.agentStatus}
+            title={[orcaLabel, orcaLink.agentName, orcaLink.branch, orcaLink.worktreePath]
+              .filter(Boolean)
+              .join(' · ')}
+            className={`rounded px-1 font-medium ${ORCA_STATUS_COLORS[orcaLink.agentStatus]}`}
+          >
+            {orcaLabel}
+          </span>
         )}
       </div>
     </div>

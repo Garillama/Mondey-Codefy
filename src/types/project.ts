@@ -66,7 +66,11 @@ export type CommandErrorCode =
   | 'MCP_CONNECTION_ERROR'
   | 'MCP_PROTOCOL_ERROR'
   | 'SYNC_BINDING_NOT_FOUND'
-  | 'SYNC_ERROR';
+  | 'SYNC_ERROR'
+  | 'ORCA_CLI_NOT_FOUND'
+  | 'ORCA_COMMAND_ERROR'
+  | 'ORCA_INVALID_OUTPUT'
+  | 'ORCA_TASK_LINK_NOT_FOUND';
 
 export interface CommandErrorDto {
   code: CommandErrorCode;

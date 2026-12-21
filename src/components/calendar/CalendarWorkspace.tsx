@@ -2,6 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { shiftViewDate } from '../../lib/calendar-dates';
 import {
+  createTaskWorktree,
+  launchTaskAgent,
+  refreshTaskOrcaLinks,
+  registerProjectFolderInOrca,
+} from '../../lib/orca-ipc';
+import {
   createTask,
   deleteTask,
   listTasks,
@@ -10,6 +16,7 @@ import {
   updateTask,
 } from '../../lib/tasks-ipc';
 import { openProjectFolder, parseCommandError } from '../../lib/tauri';
+import type { OrcaAgentId } from '../../types/orca';
 import type { ProjectDto } from '../../types/project';
 import type {
   CalendarViewMode,
@@ -87,6 +94,30 @@ export function CalendarWorkspace({
   }, [filters]);
 
   useEffect(() => {
+    let cancelled = false;
+    let refreshing = false;
+    async function refresh() {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const links = await refreshTaskOrcaLinks({});
+        if (cancelled || !links.length) return;
+        const updated = await listTasks(buildListFilter(filters));
+        if (!cancelled) setTasks(updated);
+      } catch {
+        // Passive refresh failures can wait for the next interval.
+      } finally {
+        refreshing = false;
+      }
+    }
+    const interval = setInterval(() => void refresh(), 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [filters]);
+
+  useEffect(() => {
     onUnscheduledCountChange?.(tasks.filter((t) => t.scheduledDate === null).length);
   }, [tasks, onUnscheduledCountChange]);
 
@@ -96,10 +127,14 @@ export function CalendarWorkspace({
     setFormOpen(true);
   }, []);
 
-  async function handleCreateTask(input: CreateTaskInput): Promise<void> {
-    await createTask(input);
+  async function reloadTasks(): Promise<void> {
     const updated = await listTasks(buildListFilter(filters));
     setTasks(updated);
+  }
+
+  async function handleCreateTask(input: CreateTaskInput): Promise<void> {
+    await createTask(input);
+    await reloadTasks();
     setErrorBanner(null);
   }
 
@@ -155,6 +190,25 @@ export function CalendarWorkspace({
 
   async function handleOpenFolder(projectId: string): Promise<void> {
     await openProjectFolder(projectId);
+  }
+
+  async function handleRegisterInOrca(projectId: string): Promise<void> {
+    await registerProjectFolderInOrca(projectId);
+  }
+
+  async function handleCreateWorktree(taskId: string): Promise<void> {
+    await createTaskWorktree({ taskId });
+    await reloadTasks();
+  }
+
+  async function handleLaunchAgent(taskId: string, agent: OrcaAgentId): Promise<void> {
+    await launchTaskAgent({ taskId, agent });
+    await reloadTasks();
+  }
+
+  async function handleRefreshOrcaLinks(): Promise<void> {
+    await refreshTaskOrcaLinks({});
+    await reloadTasks();
   }
 
   return (
@@ -243,6 +297,10 @@ export function CalendarWorkspace({
         onStatusChange={handleStatusChange}
         onDelete={handleDeleteTask}
         onOpenFolder={handleOpenFolder}
+        onRegisterInOrca={handleRegisterInOrca}
+        onCreateWorktree={handleCreateWorktree}
+        onLaunchAgent={handleLaunchAgent}
+        onRefreshOrcaLinks={handleRefreshOrcaLinks}
       />
     </div>
   );
