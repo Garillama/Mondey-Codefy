@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { CalendarPlaceholder } from './components/calendar/CalendarPlaceholder';
+import { CalendarWorkspace } from './components/calendar/CalendarWorkspace';
 import { AppShell, type ActiveSection } from './components/layout/AppShell';
 import { ProjectList, type StatusFilter } from './components/projects/ProjectList';
 import {
@@ -17,8 +17,10 @@ import {
 import type { ProjectDto } from './types/project';
 
 export function App() {
-  const [section, setSection] = useState<ActiveSection>('projects');
+  const [section, setSection] = useState<ActiveSection>('calendar');
   const [projects, setProjects] = useState<ProjectDto[]>([]);
+  const [activeProjects, setActiveProjects] = useState<ProjectDto[]>([]);
+  const [unscheduledCount, setUnscheduledCount] = useState(0);
   const [allActiveCount, setAllActiveCount] = useState(0);
   const [degradedCount, setDegradedCount] = useState(0);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
@@ -30,6 +32,7 @@ export function App() {
   const refreshCounts = useCallback(async () => {
     try {
       const actives = await listProjects({ status: 'active' });
+      setActiveProjects(actives);
       setAllActiveCount(actives.length);
       setDegradedCount(
         actives.filter((p) => p.folderHealth !== 'available').length
@@ -156,6 +159,7 @@ export function App() {
       onSelectSection={setSection}
       activeProjectsCount={allActiveCount}
       degradedProjectsCount={degradedCount}
+      unscheduledTasksCount={unscheduledCount}
     >
       {section === 'projects' ? (
         <ProjectList
@@ -177,9 +181,10 @@ export function App() {
           onOpenFolder={handleOpenFolder}
         />
       ) : (
-        <CalendarPlaceholder
-          activeProjectsCount={allActiveCount}
-          onGoToProjects={() => setSection('projects')}
+        <CalendarWorkspace
+          activeProjects={activeProjects}
+          onOpenProjects={() => setSection('projects')}
+          onUnscheduledCountChange={setUnscheduledCount}
         />
       )}
     </AppShell>

@@ -55,17 +55,17 @@
 
 ### Parallel UI Building Blocks for User Story 1 (`T009`–`T014` en archivos disjuntos)
 
-- [ ] T009 [P] [US1] (ChatGPT) Build draggable `TaskChip` displaying project color accent, optional time/ticket, title, status/priority indicator, completed style, and `Vencida` badge in src/components/calendar/TaskChip.tsx
-- [ ] T010 [P] [US1] (ChatGPT) Build `CalendarToolbar` with period title, `Anterior`/`Hoy`/`Siguiente` navigation, `Mes`/`Semana`/`Día`/`Agenda` switcher, and `Nueva tarea` button in src/components/calendar/CalendarToolbar.tsx
-- [ ] T011 [P] [US1] (ChatGPT) Build `MonthView` 7-column calendar grid highlighting today, handling day-click to create tasks, and providing `+N más` overflow expansion in src/components/calendar/MonthView.tsx
-- [ ] T012 [P] [US1] (ChatGPT) Build `TimeGridView` supporting both `Semana` and `Día` modes with an all-day strip and 24 hourly rows (`00:00`–`23:00`) in src/components/calendar/TimeGridView.tsx
-- [ ] T013 [P] [US1] (ChatGPT) Build chronological `AgendaView` grouped by local date with Spanish empty state in src/components/calendar/AgendaView.tsx
-- [ ] T014 [P] [US1] (ChatGPT) Build `TaskFormDialog` modal with active-project selector, status/priority selectors, `Sin fecha`/`Día completo`/`Bloque horario` modes, time range validation, and guided empty-projects prompt in src/components/calendar/TaskFormDialog.tsx
+- [X] T009 [P] [US1] (ChatGPT) Build draggable `TaskChip` displaying project color accent, optional time/ticket, title, status/priority indicator, completed style, and `Vencida` badge in src/components/calendar/TaskChip.tsx
+- [X] T010 [P] [US1] (ChatGPT) Build `CalendarToolbar` with period title, `Anterior`/`Hoy`/`Siguiente` navigation, `Mes`/`Semana`/`Día`/`Agenda` switcher, and `Nueva tarea` button in src/components/calendar/CalendarToolbar.tsx
+- [X] T011 [P] [US1] (ChatGPT) Build `MonthView` 7-column calendar grid highlighting today, handling day-click to create tasks, and providing `+N más` overflow expansion in src/components/calendar/MonthView.tsx
+- [X] T012 [P] [US1] (ChatGPT) Build `TimeGridView` supporting both `Semana` and `Día` modes with an all-day strip and 24 hourly rows (`00:00`–`23:00`) in src/components/calendar/TimeGridView.tsx
+- [X] T013 [P] [US1] (ChatGPT) Build chronological `AgendaView` grouped by local date with Spanish empty state in src/components/calendar/AgendaView.tsx
+- [X] T014 [P] [US1] (ChatGPT) Build `TaskFormDialog` modal with active-project selector, status/priority selectors, `Sin fecha`/`Día completo`/`Bloque horario` modes, time range validation, and guided empty-projects prompt in src/components/calendar/TaskFormDialog.tsx
 
 ### Sequential Integration for User Story 1 (`T015 → T016`)
 
-- [ ] T015 [US1] (ChatGPT) Update `AppShell` navigation ordering `Calendario` first (removing `"Fase 2"` placeholder tag and showing unscheduled count badge) in src/components/layout/AppShell.tsx
-- [ ] T016 [US1] (Claude Sonnet) Implement `CalendarWorkspace` state container and switch `App` default active section to `'calendar'` (`FR-001`), wiring task loading, view navigation, and `createTask` in src/components/calendar/CalendarWorkspace.tsx and src/App.tsx
+- [X] T015 [US1] (ChatGPT) Update `AppShell` navigation ordering `Calendario` first (removing `"Fase 2"` placeholder tag and showing unscheduled count badge) in src/components/layout/AppShell.tsx
+- [X] T016 [US1] (Claude Sonnet) Implement `CalendarWorkspace` state container and switch `App` default active section to `'calendar'` (`FR-001`), wiring task loading, view navigation, and `createTask` in src/components/calendar/CalendarWorkspace.tsx and src/App.tsx
 
 **Checkpoint 2 (Gemini Carbon)**: Ejecutar `cargo check && cargo test && pnpm typecheck && pnpm test --run` y validar el MVP de US1.
 

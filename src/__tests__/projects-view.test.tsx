@@ -23,6 +23,10 @@ vi.mock('../lib/tauri', async () => {
   };
 });
 
+vi.mock('../lib/tasks-ipc', () => ({
+  listTasks: vi.fn().mockResolvedValue([]),
+}));
+
 function makeProject(overrides: Partial<ProjectDto> = {}): ProjectDto {
   return {
     id: 'p-1',
@@ -72,6 +76,7 @@ describe('Gestión de Proyectos y Vínculo con Carpetas', () => {
     vi.mocked(tauri.createProject).mockResolvedValue(created);
 
     render(<App />);
+    await user.click(screen.getByRole('button', { name: /Proyectos/i }));
 
     await screen.findByText('Aún no hay proyectos vinculados');
     await user.click(screen.getByRole('button', { name: /Nuevo proyecto/i }));
@@ -112,6 +117,7 @@ describe('Gestión de Proyectos y Vínculo con Carpetas', () => {
     });
 
     render(<App />);
+    await user.click(screen.getByRole('button', { name: /Proyectos/i }));
     await screen.findByText('Ah Kim Pech');
 
     await user.click(screen.getByRole('button', { name: /Nuevo proyecto/i }));
@@ -149,6 +155,7 @@ describe('Gestión de Proyectos y Vínculo con Carpetas', () => {
     vi.mocked(tauri.deleteProject).mockResolvedValue();
 
     render(<App />);
+    await user.click(screen.getByRole('button', { name: /Proyectos/i }));
 
     await screen.findByText('Carpeta no encontrada');
     await user.click(screen.getByRole('button', { name: /Relocalizar carpeta/i }));
