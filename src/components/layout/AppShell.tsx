@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { CalendarDays, FolderKanban, AlertTriangle } from 'lucide-react';
+import { CalendarDays, FolderKanban, AlertTriangle, RefreshCw } from 'lucide-react';
 
-export type ActiveSection = 'projects' | 'calendar';
+export type ActiveSection = 'projects' | 'calendar' | 'sync';
 
 interface AppShellProps {
   activeSection: ActiveSection;
@@ -76,6 +76,19 @@ export function AppShell({
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
               {activeProjectsCount}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectSection('sync')}
+            className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+              activeSection === 'sync'
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <RefreshCw aria-hidden="true" className="h-4 w-4" />
+            Sincronización
           </button>
         </nav>
 

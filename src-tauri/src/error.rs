@@ -14,6 +14,11 @@ pub enum CommandErrorCode {
     OsOpenError,
     TaskNotFound,
     ProjectArchived,
+    McpConfigError,
+    McpConnectionError,
+    McpProtocolError,
+    SyncBindingNotFound,
+    SyncError,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -56,6 +61,21 @@ pub enum AppError {
 
     #[error("No se pueden asignar tareas a un proyecto archivado.")]
     ProjectArchived,
+
+    #[error("{0}")]
+    McpConfig(String),
+
+    #[error("{0}")]
+    McpConnection(String),
+
+    #[error("{0}")]
+    McpProtocol(String),
+
+    #[error("{0}")]
+    SyncBindingNotFound(String),
+
+    #[error("{0}")]
+    SyncError(String),
 }
 
 impl AppError {
@@ -85,6 +105,26 @@ impl AppError {
 
     pub fn task_not_found(msg: impl Into<String>) -> Self {
         Self::TaskNotFound(msg.into())
+    }
+
+    pub fn mcp_config(msg: impl Into<String>) -> Self {
+        Self::McpConfig(msg.into())
+    }
+
+    pub fn mcp_connection(msg: impl Into<String>) -> Self {
+        Self::McpConnection(msg.into())
+    }
+
+    pub fn mcp_protocol(msg: impl Into<String>) -> Self {
+        Self::McpProtocol(msg.into())
+    }
+
+    pub fn sync_binding_not_found(msg: impl Into<String>) -> Self {
+        Self::SyncBindingNotFound(msg.into())
+    }
+
+    pub fn sync_error(msg: impl Into<String>) -> Self {
+        Self::SyncError(msg.into())
     }
 }
 
@@ -149,6 +189,31 @@ impl From<AppError> for CommandErrorDto {
             AppError::ProjectArchived => Self {
                 code: CommandErrorCode::ProjectArchived,
                 message: "No se pueden asignar tareas a un proyecto archivado.".to_string(),
+                conflicting_project_name: None,
+            },
+            AppError::McpConfig(message) => Self {
+                code: CommandErrorCode::McpConfigError,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::McpConnection(message) => Self {
+                code: CommandErrorCode::McpConnectionError,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::McpProtocol(message) => Self {
+                code: CommandErrorCode::McpProtocolError,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::SyncBindingNotFound(message) => Self {
+                code: CommandErrorCode::SyncBindingNotFound,
+                message,
+                conflicting_project_name: None,
+            },
+            AppError::SyncError(message) => Self {
+                code: CommandErrorCode::SyncError,
+                message,
                 conflicting_project_name: None,
             },
         }

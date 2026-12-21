@@ -1,6 +1,7 @@
 mod commands;
 mod db;
 mod error;
+mod mcp;
 mod services;
 
 use tauri::Manager;
@@ -39,6 +40,13 @@ pub fn run() {
             commands::tasks::set_task_status,
             commands::tasks::delete_task,
             commands::tasks::count_project_tasks,
+            commands::sync::list_mcp_servers,
+            commands::sync::check_mcp_server,
+            commands::sync::list_project_bindings,
+            commands::sync::save_project_binding,
+            commands::sync::delete_project_binding,
+            commands::sync::sync_project_tasks,
+            commands::sync::list_sync_runs,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Mondey-Codefy");

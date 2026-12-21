@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CalendarWorkspace } from './components/calendar/CalendarWorkspace';
 import { AppShell, type ActiveSection } from './components/layout/AppShell';
 import { ProjectList, type StatusFilter } from './components/projects/ProjectList';
+import { SyncWorkspace } from './components/sync/SyncWorkspace';
 import {
   createProject,
   deleteProject,
@@ -179,6 +180,11 @@ export function App() {
           onToggleArchive={handleToggleArchive}
           onDeleteProject={handleDelete}
           onOpenFolder={handleOpenFolder}
+        />
+      ) : section === 'sync' ? (
+        <SyncWorkspace
+          activeProjects={activeProjects}
+          onOpenProjects={() => setSection('projects')}
         />
       ) : (
         <CalendarWorkspace

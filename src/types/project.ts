@@ -61,7 +61,12 @@ export type CommandErrorCode =
   | 'TASK_NOT_FOUND'
   | 'PROJECT_ARCHIVED'
   | 'STORAGE_ERROR'
-  | 'OS_OPEN_ERROR';
+  | 'OS_OPEN_ERROR'
+  | 'MCP_CONFIG_ERROR'
+  | 'MCP_CONNECTION_ERROR'
+  | 'MCP_PROTOCOL_ERROR'
+  | 'SYNC_BINDING_NOT_FOUND'
+  | 'SYNC_ERROR';
 
 export interface CommandErrorDto {
   code: CommandErrorCode;
