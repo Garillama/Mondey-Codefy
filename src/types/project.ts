@@ -58,6 +58,8 @@ export type CommandErrorCode =
   | 'FOLDER_ACCESS_DENIED'
   | 'NOT_A_DIRECTORY'
   | 'PROJECT_NOT_FOUND'
+  | 'TASK_NOT_FOUND'
+  | 'PROJECT_ARCHIVED'
   | 'STORAGE_ERROR'
   | 'OS_OPEN_ERROR';
 

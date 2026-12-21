@@ -25,10 +25,10 @@
 
 **Purpose**: Archivos con esquema cerrado y cero ambigüedad de dominio que pueden generarse en paralelo sin tocar el mismo archivo.
 
-- [ ] T001 [P] (DeepSeek) Create SQLite migration defining `tasks.id`, `tasks.project_id`, `tasks.title`, `tasks.ticket`, `tasks.notes`, `tasks.status`, `tasks.priority`, `tasks.scheduled_date`, `tasks.start_time`, `tasks.end_time`, `tasks.external_source`, `tasks.external_id`, `tasks.completed_at`, `tasks.created_at`, and `tasks.updated_at` plus CHECK constraints and indexes per `data-model.md` in src-tauri/src/db/migrations/002_create_tasks.sql
-- [ ] T002 [P] (DeepSeek) Add `'TASK_NOT_FOUND'` and `'PROJECT_ARCHIVED'` to `CommandErrorCode` and define `TaskStatus`, `TaskPriority`, `CalendarViewMode`, `TaskDto`, inputs, filters, and Spanish status/priority catalog constants matching `contracts/tauri-ipc.md` and `data-model.md` in src/types/project.ts and src/types/task.ts
-- [ ] T003 [P] (DeepSeek) Implement pure local-timezone date helpers (`formatLocalDate`, `parseLocalDate`, month/week/day grid builders, time range validator, and `isTaskOverdue`) with unit tests in src/lib/calendar-dates.ts and src/__tests__/calendar-dates.test.ts
-- [ ] T004 [P] (DeepSeek) Implement typed Tauri IPC client wrappers (`listTasks`, `getTask`, `createTask`, `updateTask`, `scheduleTask`, `setTaskStatus`, `deleteTask`, `countProjectTasks`) matching `contracts/tauri-ipc.md` in src/lib/tasks-ipc.ts
+- [X] T001 [P] (DeepSeek) Create SQLite migration defining `tasks.id`, `tasks.project_id`, `tasks.title`, `tasks.ticket`, `tasks.notes`, `tasks.status`, `tasks.priority`, `tasks.scheduled_date`, `tasks.start_time`, `tasks.end_time`, `tasks.external_source`, `tasks.external_id`, `tasks.completed_at`, `tasks.created_at`, and `tasks.updated_at` plus CHECK constraints and indexes per `data-model.md` in src-tauri/src/db/migrations/002_create_tasks.sql
+- [X] T002 [P] (DeepSeek) Add `'TASK_NOT_FOUND'` and `'PROJECT_ARCHIVED'` to `CommandErrorCode` and define `TaskStatus`, `TaskPriority`, `CalendarViewMode`, `TaskDto`, inputs, filters, and Spanish status/priority catalog constants matching `contracts/tauri-ipc.md` and `data-model.md` in src/types/project.ts and src/types/task.ts
+- [X] T003 [P] (DeepSeek) Implement pure local-timezone date helpers (`formatLocalDate`, `parseLocalDate`, month/week/day grid builders, time range validator, and `isTaskOverdue`) with unit tests in src/lib/calendar-dates.ts and src/__tests__/calendar-dates.test.ts
+- [X] T004 [P] (DeepSeek) Implement typed Tauri IPC client wrappers (`listTasks`, `getTask`, `createTask`, `updateTask`, `scheduleTask`, `setTaskStatus`, `deleteTask`, `countProjectTasks`) matching `contracts/tauri-ipc.md` in src/lib/tasks-ipc.ts
 
 ---
 
