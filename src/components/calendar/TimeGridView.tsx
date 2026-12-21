@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import {
   buildDayGrid,
   buildWeekGrid,
@@ -7,8 +7,11 @@ import {
   WEEKDAY_SHORT_LABELS,
 } from '../../lib/calendar-dates';
 import type { TaskDto } from '../../types/task';
-import { TASK_PRIORITY_PRECEDENCE } from '../../types/task';
+import { TASK_DRAG_MIME, TASK_PRIORITY_PRECEDENCE } from '../../types/task';
 import { TaskChip } from './TaskChip';
+import type { TaskDropHandler } from './MonthView';
+
+export type { TaskDropHandler } from './MonthView';
 
 export interface TimeGridViewProps {
   mode: 'week' | 'day';
@@ -16,6 +19,7 @@ export interface TimeGridViewProps {
   tasks: TaskDto[];
   onSelectDate: (dateString: string, startTime?: string | null) => void;
   onTaskClick: (task: TaskDto) => void;
+  onDropTask?: TaskDropHandler;
 }
 
 function compareTasks(a: TaskDto, b: TaskDto): number {
@@ -32,7 +36,9 @@ export function TimeGridView({
   tasks,
   onSelectDate,
   onTaskClick,
+  onDropTask,
 }: TimeGridViewProps): JSX.Element {
+  const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
   const days = mode === 'week' ? buildWeekGrid(viewDate) : buildDayGrid(viewDate);
   const slots = new Map(days.map((day) => [day.dateString, new Map<number | null, TaskDto[]>()]));
 
@@ -55,6 +61,7 @@ export function TimeGridView({
           {label}
         </div>
         {days.map(({ dateString }) => {
+          const slotKey = `${dateString}-${hour === null ? 'all' : pad2(hour)}`;
           const cellTasks = slots.get(dateString)?.get(hour) ?? [];
           const select = () => onSelectDate(dateString, hour === null ? null : label);
           return (
@@ -63,7 +70,31 @@ export function TimeGridView({
               data-date={dateString}
               data-allday={hour === null ? 'true' : undefined}
               data-hour={hour === null ? undefined : pad2(hour)}
-              className="relative flex min-w-0 cursor-pointer flex-col gap-1 border-l border-slate-200 p-1 hover:bg-blue-50"
+              className={`relative flex min-w-0 cursor-pointer flex-col gap-1 border-l border-slate-200 p-1 hover:bg-blue-50 ${
+                dragOverSlot === slotKey ? 'ring-2 ring-inset ring-blue-500 bg-blue-50' : ''
+              }`}
+              onDragOver={event => {
+                event.preventDefault();
+                if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+                setDragOverSlot(slotKey);
+              }}
+              onDragLeave={event => {
+                if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+                setDragOverSlot(active => active === slotKey ? null : active);
+              }}
+              onDrop={event => {
+                event.preventDefault();
+                const taskId = event.dataTransfer?.getData(TASK_DRAG_MIME) ?? '';
+                setDragOverSlot(null);
+                if (!taskId) return;
+                if (hour === null) {
+                  onDropTask?.(taskId, dateString, null, null);
+                  return;
+                }
+                const startTime = `${pad2(hour)}:00`;
+                const endTime = hour < 23 ? `${pad2(hour + 1)}:00` : '23:59';
+                onDropTask?.(taskId, dateString, startTime, endTime);
+              }}
               onClick={(event) => {
                 if (event.target === event.currentTarget) select();
               }}

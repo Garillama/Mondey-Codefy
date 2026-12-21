@@ -1,14 +1,22 @@
 import { useState, type JSX } from 'react';
 import { buildMonthGrid, formatDayTitle, WEEKDAY_SHORT_LABELS } from '../../lib/calendar-dates';
-import { TASK_PRIORITY_PRECEDENCE } from '../../types/task';
+import { TASK_DRAG_MIME, TASK_PRIORITY_PRECEDENCE } from '../../types/task';
 import type { TaskDto } from '../../types/task';
 import { TaskChip } from './TaskChip';
+
+export type TaskDropHandler = (
+  taskId: string,
+  scheduledDate: string,
+  startTime: string | null,
+  endTime: string | null
+) => void;
 
 export interface MonthViewProps {
   viewDate: Date;
   tasks: TaskDto[];
   onSelectDate: (dateString: string) => void;
   onTaskClick: (task: TaskDto) => void;
+  onDropTask?: TaskDropHandler;
 }
 
 const VISIBLE_TASKS = 3;
@@ -26,7 +34,9 @@ export function MonthView({
   tasks,
   onSelectDate,
   onTaskClick,
+  onDropTask,
 }: MonthViewProps): JSX.Element {
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [expandedDates, setExpandedDates] = useState(() => new Set<string>());
   const cells = buildMonthGrid(viewDate);
 
@@ -71,11 +81,30 @@ export function MonthView({
             <div
               key={cell.dateString}
               data-date={cell.dateString}
+              onDragOver={event => {
+                event.preventDefault();
+                if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+                setDragOverDate(cell.dateString);
+              }}
+              onDragLeave={event => {
+                if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+                setDragOverDate(active => active === cell.dateString ? null : active);
+              }}
+              onDrop={event => {
+                event.preventDefault();
+                const taskId = event.dataTransfer?.getData(TASK_DRAG_MIME) ?? '';
+                setDragOverDate(null);
+                if (taskId) onDropTask?.(taskId, cell.dateString, null, null);
+              }}
               onClick={event => {
                 if (event.target === event.currentTarget) selectDate();
               }}
               className={`flex min-h-36 min-w-0 cursor-pointer flex-col gap-1 p-1.5 hover:bg-blue-50 ${
-                cell.isCurrentMonth ? 'bg-white text-slate-700' : 'bg-slate-50 text-slate-400'
+                cell.isCurrentMonth ? 'text-slate-700' : 'text-slate-400'
+              } ${
+                dragOverDate === cell.dateString
+                  ? 'ring-2 ring-inset ring-blue-500 bg-blue-50'
+                  : cell.isCurrentMonth ? 'bg-white' : 'bg-slate-50'
               }`}
             >
               <button

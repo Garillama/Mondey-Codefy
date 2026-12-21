@@ -77,9 +77,9 @@
 
 **Independent Test**: Crear una tarea sin fecha, arrastrarla desde `"Sin programar"` a un día del calendario, arrastrarla después a otra fecha/hora y arrastrarla de vuelta a `"Sin programar"`, comprobando que cada cambio persiste con `schedule_task`.
 
-- [ ] T017 [P] [US2] (ChatGPT) Build collapsible `UnscheduledTray` sidebar listing tasks with `scheduledDate === null`, supporting HTML5 drag start and drop-to-unschedule target in src/components/calendar/UnscheduledTray.tsx
-- [ ] T018 [P] [US2] (ChatGPT) Add HTML5 drag-over highlight and drop handlers (`application/x-mondey-task-id`) on day cells and hourly slots in src/components/calendar/MonthView.tsx and src/components/calendar/TimeGridView.tsx
-- [ ] T019 [US2] (Claude Sonnet) Wire `UnscheduledTray` and optimistic `scheduleTask` drag-and-drop persistence (with error rollback banner) in src/components/calendar/CalendarWorkspace.tsx
+- [X] T017 [P] [US2] (ChatGPT) Build collapsible `UnscheduledTray` sidebar listing tasks with `scheduledDate === null`, supporting HTML5 drag start and drop-to-unschedule target in src/components/calendar/UnscheduledTray.tsx
+- [X] T018 [P] [US2] (ChatGPT) Add HTML5 drag-over highlight and drop handlers (`application/x-mondey-task-id`) on day cells and hourly slots in src/components/calendar/MonthView.tsx and src/components/calendar/TimeGridView.tsx
+- [X] T019 [US2] (Claude Sonnet) Wire `UnscheduledTray` and optimistic `scheduleTask` drag-and-drop persistence (with error rollback banner) in src/components/calendar/CalendarWorkspace.tsx
 
 **Checkpoint 3 (Gemini Carbon)**: Ejecutar `cargo check && cargo test && pnpm typecheck && pnpm test --run`.
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { shiftViewDate } from '../../lib/calendar-dates';
-import { createTask, listTasks } from '../../lib/tasks-ipc';
+import { createTask, listTasks, scheduleTask } from '../../lib/tasks-ipc';
 import { parseCommandError } from '../../lib/tauri';
 import type { ProjectDto } from '../../types/project';
 import type { CalendarViewMode, CreateTaskInput, TaskDto } from '../../types/task';
@@ -10,6 +10,7 @@ import { CalendarToolbar } from './CalendarToolbar';
 import { MonthView } from './MonthView';
 import { TaskFormDialog } from './TaskFormDialog';
 import { TimeGridView } from './TimeGridView';
+import { UnscheduledTray } from './UnscheduledTray';
 
 export interface CalendarWorkspaceProps {
   activeProjects: ProjectDto[];
@@ -66,6 +67,36 @@ export function CalendarWorkspace({
     setErrorBanner(null);
   }
 
+  async function handleScheduleTask(
+    taskId: string,
+    scheduledDate: string | null,
+    startTime: string | null,
+    endTime: string | null,
+  ): Promise<void> {
+    if (!tasks.some((t) => t.id === taskId)) return;
+    const snapshot = tasks;
+    setErrorBanner(null);
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, scheduledDate, startTime, endTime } : t)),
+    );
+    try {
+      const updated = await scheduleTask({ id: taskId, scheduledDate, startTime, endTime });
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
+    } catch (err) {
+      setTasks(snapshot);
+      setErrorBanner(parseCommandError(err).message);
+    }
+  }
+
+  function handleDropTask(
+    taskId: string,
+    scheduledDate: string,
+    startTime: string | null,
+    endTime: string | null,
+  ): void {
+    void handleScheduleTask(taskId, scheduledDate, startTime, endTime);
+  }
+
   // T022 conectará esto al drawer de detalle.
   const handleTaskClick = useCallback((_task: TaskDto) => {}, []);
 
@@ -98,29 +129,40 @@ export function CalendarWorkspace({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto">
-        {loading ? (
-          <p className="text-sm text-slate-500">Cargando tareas...</p>
-        ) : viewMode === 'month' ? (
-          <MonthView
-            viewDate={viewDate}
-            tasks={tasks}
-            onSelectDate={(dateString) => openTaskForm(dateString, null)}
-            onTaskClick={handleTaskClick}
-          />
-        ) : viewMode === 'agenda' ? (
-          <AgendaView viewDate={viewDate} tasks={tasks} onTaskClick={handleTaskClick} />
-        ) : (
-          <TimeGridView
-            mode={viewMode}
-            viewDate={viewDate}
-            tasks={tasks}
-            onSelectDate={(dateString, startTime) =>
-              openTaskForm(dateString, startTime ?? null)
-            }
-            onTaskClick={handleTaskClick}
-          />
-        )}
+      <div className="flex min-h-0 flex-1 gap-4">
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+          {loading ? (
+            <p className="text-sm text-slate-500">Cargando tareas...</p>
+          ) : viewMode === 'month' ? (
+            <MonthView
+              viewDate={viewDate}
+              tasks={tasks}
+              onSelectDate={(dateString) => openTaskForm(dateString, null)}
+              onTaskClick={handleTaskClick}
+              onDropTask={handleDropTask}
+            />
+          ) : viewMode === 'agenda' ? (
+            <AgendaView viewDate={viewDate} tasks={tasks} onTaskClick={handleTaskClick} />
+          ) : (
+            <TimeGridView
+              mode={viewMode}
+              viewDate={viewDate}
+              tasks={tasks}
+              onSelectDate={(dateString, startTime) =>
+                openTaskForm(dateString, startTime ?? null)
+              }
+              onTaskClick={handleTaskClick}
+              onDropTask={handleDropTask}
+            />
+          )}
+        </div>
+        <UnscheduledTray
+          tasks={tasks}
+          onTaskClick={handleTaskClick}
+          onUnscheduleTask={(taskId) => {
+            void handleScheduleTask(taskId, null, null, null);
+          }}
+        />
       </div>
 
       <TaskFormDialog
