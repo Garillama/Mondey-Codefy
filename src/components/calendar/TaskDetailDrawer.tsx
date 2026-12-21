@@ -130,17 +130,22 @@ function TaskPanel({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
-      <aside
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4"
+      onClick={event => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-detail-title"
-        className="w-full max-w-lg h-full overflow-y-auto bg-white text-sm text-slate-700 shadow-2xl"
+        className="my-auto max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white text-sm text-slate-700 shadow-2xl"
         onKeyDown={event => {
           if (event.key === 'Escape' && !busy) onClose();
         }}
       >
-        <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-5">
+        <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-6 py-5">
           <div className="min-w-0 space-y-2">
             <p className="flex items-center gap-2 font-medium">
               <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: task.projectColor }} />
@@ -334,7 +339,7 @@ function TaskPanel({
             )}
           </fieldset>
         </div>
-      </aside>
+      </section>
     </div>
   );
 }
