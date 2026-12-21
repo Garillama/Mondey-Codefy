@@ -94,6 +94,7 @@ pub struct TaskDto {
     pub end_time: Option<String>,
     pub external_source: Option<String>,
     pub external_id: Option<String>,
+    pub external_table_id: Option<String>,
     pub completed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -115,6 +116,7 @@ pub struct TaskRecord {
     pub end_time: Option<String>,
     pub external_source: Option<String>,
     pub external_id: Option<String>,
+    pub external_table_id: Option<String>,
     pub completed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -142,7 +144,7 @@ const SELECT_JOINED: &str = "
         t.external_source, t.external_id, t.completed_at, t.created_at, t.updated_at,
         l.id, l.task_id, l.project_id, l.worktree_id, l.worktree_path, l.branch,
         l.agent_name, l.agent_status, l.terminal_handle, l.last_activity_at,
-        l.created_at, l.updated_at
+        l.created_at, l.updated_at, t.external_table_id
     FROM tasks t
     INNER JOIN projects p ON p.id = t.project_id
     LEFT JOIN task_orca_links l ON l.task_id = t.id
@@ -193,6 +195,7 @@ fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskDto> {
         end_time: row.get(14)?,
         external_source: row.get(15)?,
         external_id: row.get(16)?,
+        external_table_id: row.get(32)?,
         completed_at: row.get(17)?,
         created_at: row.get(18)?,
         updated_at: row.get(19)?,
@@ -205,8 +208,8 @@ pub fn insert_task(conn: &Connection, task: &TaskRecord) -> Result<(), AppError>
         "INSERT INTO tasks (
             id, project_id, title, ticket, notes, status, priority,
             scheduled_date, start_time, end_time, external_source, external_id,
-            completed_at, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            external_table_id, completed_at, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         params![
             task.id,
             task.project_id,
@@ -220,6 +223,7 @@ pub fn insert_task(conn: &Connection, task: &TaskRecord) -> Result<(), AppError>
             task.end_time,
             task.external_source,
             task.external_id,
+            task.external_table_id,
             task.completed_at,
             task.created_at,
             task.updated_at,

@@ -78,6 +78,54 @@ pub fn priority_from_teable(label: &str) -> Option<TaskPriority> {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeableTable {
+    pub id: String,
+    pub name: Option<String>,
+}
+
+/// Parsea la respuesta de `teable_list_tables` (array directo o `{ tables/data }`).
+pub fn parse_tables_response(value: &Value) -> Vec<TeableTable> {
+    let items: &[Value] = match value {
+        Value::Array(arr) => arr,
+        Value::Object(map) => {
+            if let Some(Value::Array(arr)) = map.get("tables") {
+                arr
+            } else if let Some(Value::Array(arr)) = map.get("data") {
+                arr
+            } else if let Some(Value::Array(arr)) = map.get("result") {
+                arr
+            } else {
+                &[]
+            }
+        }
+        _ => &[],
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let id = item
+                .get("id")
+                .or_else(|| item.get("tableId"))
+                .and_then(Value::as_str)?
+                .trim();
+            if id.is_empty() {
+                return None;
+            }
+            let name = item
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            Some(TeableTable {
+                id: id.to_string(),
+                name,
+            })
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TeableRecord {
     pub id: String,
@@ -347,6 +395,7 @@ mod tests {
             end_time: None,
             external_source: None,
             external_id: None,
+            external_table_id: None,
             completed_at: None,
             created_at: "x".into(),
             updated_at: "x".into(),

@@ -18,7 +18,8 @@ use crate::mcp::config::{load_mcp_config, servers_summary, McpServerSummaryDto, 
 use crate::mcp::protocol::{parse_initialize_result, McpServerCheckDto};
 use crate::services::folder_inspector::ProjectStatus;
 use crate::services::teable_mapper::{
-    parse_created_record_id, parse_records_response, record_fields_to_task, task_to_teable_fields,
+    parse_created_record_id, parse_records_response, parse_tables_response, record_fields_to_task,
+    task_to_teable_fields,
 };
 
 pub use crate::db::sync_repo::{ProjectSyncBindingDto, SyncRunSummaryDto};
@@ -220,11 +221,14 @@ fn link_external(
     conn: &rusqlite::Connection,
     task_id: &str,
     remote_id: &str,
+    remote_table_id: Option<&str>,
     now: &str,
 ) -> Result<(), AppError> {
     let affected = conn.execute(
-        "UPDATE tasks SET external_source = ?1, external_id = ?2, updated_at = ?3 WHERE id = ?4",
-        rusqlite::params![PROVIDER_TEABLE, remote_id, now, task_id],
+        "UPDATE tasks
+         SET external_source = ?1, external_id = ?2, external_table_id = ?3, updated_at = ?4
+         WHERE id = ?5",
+        rusqlite::params![PROVIDER_TEABLE, remote_id, remote_table_id, now, task_id],
     )?;
     if affected == 0 {
         return Err(AppError::task_not_found(
@@ -254,8 +258,11 @@ fn project_task_filter(project_id: &str) -> ListTasksFilter {
     }
 }
 
-fn remote_args(binding: &ProjectSyncBindingDto, mut args: Value) -> Value {
-    if let (Some(table), Some(obj)) = (binding.remote_table_id.as_ref(), args.as_object_mut()) {
+fn remote_args(table_id: Option<&str>, mut args: Value) -> Value {
+    if let (Some(table), Some(obj)) = (
+        table_id.map(str::trim).filter(|t| !t.is_empty()),
+        args.as_object_mut(),
+    ) {
         obj.insert("tableId".to_string(), json!(table));
     }
     args
@@ -333,8 +340,12 @@ fn run_push(
         };
 
         if let Some(id) = remote_id {
+            let target_table = task
+                .external_table_id
+                .as_deref()
+                .or(binding.remote_table_id.as_deref());
             let args = remote_args(
-                binding,
+                target_table,
                 json!({ "records": [{ "id": id, "fields": fields }] }),
             );
             match client.call_tool("teable_update_records", args) {
@@ -347,7 +358,8 @@ fn run_push(
             continue;
         }
 
-        let args = remote_args(binding, json!({ "records": [{ "fields": fields }] }));
+        let target_table = binding.remote_table_id.as_deref();
+        let args = remote_args(target_table, json!({ "records": [{ "fields": fields }] }));
         let value = match client.call_tool("teable_create_records", args) {
             Ok(v) => v,
             Err(e) => {
@@ -366,7 +378,9 @@ fn run_push(
         c.pushed += 1;
 
         let now = now_utc_iso();
-        if let Err(e) = db.with_conn(|conn| link_external(conn, &task.id, &new_id, &now)) {
+        if let Err(e) =
+            db.with_conn(|conn| link_external(conn, &task.id, &new_id, target_table, &now))
+        {
             c.errors.push(redactor.redact(&format!(
                 "No se pudo guardar el vínculo remoto de \"{}\": {}",
                 task.title, e
@@ -383,23 +397,54 @@ fn run_pull(
     redactor: &SecretRedactor,
     c: &mut Counters,
 ) -> Result<(), AppError> {
-    let mut args = json!({ "take": 200, "fieldKeyType": "name", "cellFormat": "json" });
-    if let Some(obj) = args.as_object_mut() {
-        if let Some(table) = &binding.remote_table_id {
-            obj.insert("tableId".to_string(), json!(table));
-        }
-        if let Some(view) = &binding.remote_view_id {
-            obj.insert("viewId".to_string(), json!(view));
-        }
-    }
-    let value = match client.call_tool("teable_get_records", args) {
-        Ok(v) => v,
-        Err(e) => {
-            c.errors.push(redactor.redact(&e.to_string()));
-            return Ok(());
+    let table_ids: Vec<Option<String>> = if let Some(table) = binding.remote_table_id.clone() {
+        vec![Some(table)]
+    } else {
+        let args = match binding.remote_base_id.as_deref() {
+            Some(base) => json!({ "baseId": base }),
+            None => json!({}),
+        };
+        match client.call_tool("teable_list_tables", args) {
+            Ok(value) => {
+                let tables = parse_tables_response(&value);
+                if tables.is_empty() {
+                    c.errors
+                        .push(redactor.redact("No se encontraron tablas en la base de Teable."));
+                    return Ok(());
+                }
+                tables.into_iter().map(|t| Some(t.id)).collect()
+            }
+            Err(e) => {
+                c.errors.push(redactor.redact(&e.to_string()));
+                return Ok(());
+            }
         }
     };
-    let records = parse_records_response(&value);
+
+    let mut batches: Vec<(
+        Option<String>,
+        Vec<crate::services::teable_mapper::TeableRecord>,
+    )> = Vec::new();
+    for table_id in table_ids {
+        let mut args = json!({ "take": 200, "fieldKeyType": "name", "cellFormat": "json" });
+        if let Some(obj) = args.as_object_mut() {
+            if let Some(table) = table_id.as_deref() {
+                obj.insert("tableId".to_string(), json!(table));
+            }
+            if binding.remote_table_id.is_some() {
+                if let Some(view) = &binding.remote_view_id {
+                    obj.insert("viewId".to_string(), json!(view));
+                }
+            }
+        }
+        match client.call_tool("teable_get_records", args) {
+            Ok(value) => {
+                let records = parse_records_response(&value);
+                batches.push((table_id, records));
+            }
+            Err(e) => c.errors.push(redactor.redact(&e.to_string())),
+        }
+    }
 
     db.with_conn(|conn| {
         let existing = tasks_repo::list_tasks(conn, &project_task_filter(&binding.project_id))?;
@@ -409,91 +454,109 @@ fn run_pull(
             .filter_map(|t| t.external_id.clone().map(|id| (id, t)))
             .collect();
 
-        for record in records {
-            c.pulled += 1;
-            let mapped = match record_fields_to_task(&record.fields) {
-                Ok(m) => m,
-                Err(msg) => {
-                    c.skipped += 1;
-                    c.errors
-                        .push(redactor.redact(&format!("Registro remoto {}: {}", record.id, msg)));
-                    continue;
-                }
-            };
-            let now = now_utc_iso();
-            let done = mapped.status == TaskStatus::Done;
+        for (table_id, records) in batches {
+            for record in records {
+                c.pulled += 1;
+                let mapped = match record_fields_to_task(&record.fields) {
+                    Ok(m) => m,
+                    Err(msg) => {
+                        c.skipped += 1;
+                        c.errors.push(
+                            redactor.redact(&format!("Registro remoto {}: {}", record.id, msg)),
+                        );
+                        continue;
+                    }
+                };
+                let now = now_utc_iso();
+                let done = mapped.status == TaskStatus::Done;
 
-            if let Some(prev) = by_external.get(&record.id) {
-                let keep_times =
-                    mapped.scheduled_date.is_some() && prev.scheduled_date == mapped.scheduled_date;
-                let updated = TaskRecord {
-                    id: prev.id.clone(),
-                    project_id: prev.project_id.clone(),
-                    title: mapped.title,
-                    ticket: mapped.ticket,
-                    notes: mapped.notes,
-                    status: mapped.status,
-                    priority: mapped.priority,
-                    scheduled_date: mapped.scheduled_date,
-                    start_time: if keep_times {
-                        prev.start_time.clone()
-                    } else {
-                        None
-                    },
-                    end_time: if keep_times {
-                        prev.end_time.clone()
-                    } else {
-                        None
-                    },
-                    external_source: Some(PROVIDER_TEABLE.to_string()),
-                    external_id: Some(record.id.clone()),
-                    completed_at: if done {
-                        prev.completed_at.clone().or_else(|| Some(now.clone()))
-                    } else {
-                        None
-                    },
-                    created_at: prev.created_at.clone(),
-                    updated_at: now,
-                };
-                match tasks_repo::update_task(conn, &updated) {
-                    Ok(()) => {
-                        c.updated_local += 1;
-                        if let Ok(Some(fresh)) = tasks_repo::find_by_id(conn, &updated.id) {
-                            by_external.insert(record.id.clone(), fresh);
+                if let Some(prev) = by_external.get(&record.id) {
+                    let keep_times = mapped.scheduled_date.is_some()
+                        && prev.scheduled_date == mapped.scheduled_date;
+                    let updated = TaskRecord {
+                        id: prev.id.clone(),
+                        project_id: prev.project_id.clone(),
+                        title: mapped.title,
+                        ticket: mapped.ticket,
+                        notes: mapped.notes,
+                        status: mapped.status,
+                        priority: mapped.priority,
+                        scheduled_date: mapped.scheduled_date,
+                        start_time: if keep_times {
+                            prev.start_time.clone()
+                        } else {
+                            None
+                        },
+                        end_time: if keep_times {
+                            prev.end_time.clone()
+                        } else {
+                            None
+                        },
+                        external_source: Some(PROVIDER_TEABLE.to_string()),
+                        external_id: Some(record.id.clone()),
+                        external_table_id: table_id.clone(),
+                        completed_at: if done {
+                            prev.completed_at.clone().or_else(|| Some(now.clone()))
+                        } else {
+                            None
+                        },
+                        created_at: prev.created_at.clone(),
+                        updated_at: now.clone(),
+                    };
+                    match tasks_repo::update_task(conn, &updated) {
+                        Ok(()) => {
+                            if let Err(e) = link_external(
+                                conn,
+                                &updated.id,
+                                &record.id,
+                                table_id.as_deref(),
+                                &now,
+                            ) {
+                                c.errors.push(
+                                    redactor
+                                        .redact(&format!("Registro remoto {}: {}", record.id, e)),
+                                );
+                            } else {
+                                c.updated_local += 1;
+                            }
+                            if let Ok(Some(fresh)) = tasks_repo::find_by_id(conn, &updated.id) {
+                                by_external.insert(record.id.clone(), fresh);
+                            }
                         }
+                        Err(e) => c.errors.push(
+                            redactor.redact(&format!("Registro remoto {}: {}", record.id, e)),
+                        ),
                     }
-                    Err(e) => c
-                        .errors
-                        .push(redactor.redact(&format!("Registro remoto {}: {}", record.id, e))),
-                }
-            } else {
-                let new_task = TaskRecord {
-                    id: Uuid::new_v4().to_string(),
-                    project_id: binding.project_id.clone(),
-                    title: mapped.title,
-                    ticket: mapped.ticket,
-                    notes: mapped.notes,
-                    status: mapped.status,
-                    priority: mapped.priority,
-                    scheduled_date: mapped.scheduled_date,
-                    start_time: None,
-                    end_time: None,
-                    external_source: Some(PROVIDER_TEABLE.to_string()),
-                    external_id: Some(record.id.clone()),
-                    completed_at: if done { Some(now.clone()) } else { None },
-                    created_at: now.clone(),
-                    updated_at: now,
-                };
-                match tasks_repo::insert_task(conn, &new_task) {
-                    Ok(()) => {
-                        c.created_local += 1;
-                        if let Ok(Some(fresh)) = tasks_repo::find_by_id(conn, &new_task.id) {
-                            by_external.insert(record.id.clone(), fresh);
+                } else {
+                    let new_task = TaskRecord {
+                        id: Uuid::new_v4().to_string(),
+                        project_id: binding.project_id.clone(),
+                        title: mapped.title,
+                        ticket: mapped.ticket,
+                        notes: mapped.notes,
+                        status: mapped.status,
+                        priority: mapped.priority,
+                        scheduled_date: mapped.scheduled_date,
+                        start_time: None,
+                        end_time: None,
+                        external_source: Some(PROVIDER_TEABLE.to_string()),
+                        external_id: Some(record.id.clone()),
+                        external_table_id: table_id.clone(),
+                        completed_at: if done { Some(now.clone()) } else { None },
+                        created_at: now.clone(),
+                        updated_at: now,
+                    };
+                    match tasks_repo::insert_task(conn, &new_task) {
+                        Ok(()) => {
+                            c.created_local += 1;
+                            if let Ok(Some(fresh)) = tasks_repo::find_by_id(conn, &new_task.id) {
+                                by_external.insert(record.id.clone(), fresh);
+                            }
                         }
+                        Err(e) => c.errors.push(
+                            redactor.redact(&format!("Registro remoto {}: {}", record.id, e)),
+                        ),
                     }
-                    Err(e) => c
-                        .errors
-                        .push(redactor.redact(&format!("Registro remoto {}: {}", record.id, e))),
                 }
             }
         }
@@ -623,6 +686,7 @@ mod tests {
             end_time: times.map(|t| t.1.to_string()),
             external_source: external_id.map(|_| "teable".to_string()),
             external_id: external_id.map(str::to_string),
+            external_table_id: None,
             completed_at: None,
             created_at: "2026-01-01T00:00:00Z".into(),
             updated_at: "2026-01-01T00:00:00Z".into(),
@@ -700,6 +764,106 @@ mod tests {
         assert_eq!(runs[0].created_local, 1);
         assert_eq!(runs[0].updated_local, 1);
         assert_eq!(runs[0].pulled, 2);
+    }
+
+    #[test]
+    fn pull_without_table_id_reads_all_tables_in_base_and_stores_table() {
+        let db = AppDatabase::open_in_memory().unwrap();
+        let (pid, _d) = make_project(&db, "P");
+        let binding = save_project_binding(
+            &db,
+            SaveSyncBindingInput {
+                project_id: pid.clone(),
+                provider: "teable".into(),
+                server_name: "teable-srv".into(),
+                remote_base_id: Some("bse1".into()),
+                remote_table_id: None,
+                remote_view_id: None,
+            },
+        )
+        .unwrap();
+        let (mut cl, calls) = client(vec![
+            (
+                "teable_list_tables",
+                tool_ok(json!([
+                    { "id": "tblA", "name": "Tabla A" },
+                    { "id": "tblB", "name": "Tabla B" }
+                ])),
+            ),
+            (
+                "teable_get_records",
+                tool_ok(json!({ "records": [
+                    { "id": "recA", "fields": {
+                        "Elemento": "Tarea A", "Estadoo": "Hecho",
+                        "fecha de entrega": "2026-12-23"
+                    } }
+                ]})),
+            ),
+            (
+                "teable_get_records",
+                tool_ok(json!({ "records": [
+                    { "id": "recB", "fields": {
+                        "Elemento": "Tarea B", "Prioridad": "Alta"
+                    } }
+                ]})),
+            ),
+        ]);
+        let run = execute_sync(&db, &binding, "pull", &mut cl, &redactor()).unwrap();
+        assert_eq!(run.status, "success");
+        assert_eq!((run.pulled, run.created_local, run.error_count), (2, 2, 0));
+        let calls = calls.borrow();
+        assert_eq!(calls[0].0, "teable_list_tables");
+        assert_eq!(calls[0].1["baseId"], "bse1");
+        assert_eq!(calls[1].1["tableId"], "tblA");
+        assert_eq!(calls[2].1["tableId"], "tblB");
+        drop(calls);
+
+        let tasks = all_tasks(&db, &pid);
+        assert_eq!(tasks.len(), 2);
+        let a = tasks.iter().find(|t| t.title == "Tarea A").unwrap();
+        let b = tasks.iter().find(|t| t.title == "Tarea B").unwrap();
+        assert_eq!(a.external_id.as_deref(), Some("recA"));
+        assert_eq!(a.external_table_id.as_deref(), Some("tblA"));
+        assert_eq!(b.external_id.as_deref(), Some("recB"));
+        assert_eq!(b.external_table_id.as_deref(), Some("tblB"));
+    }
+
+    #[test]
+    fn push_updates_each_task_in_its_origin_table() {
+        let db = AppDatabase::open_in_memory().unwrap();
+        let (pid, _d) = make_project(&db, "P");
+        let binding = save_project_binding(
+            &db,
+            SaveSyncBindingInput {
+                project_id: pid.clone(),
+                provider: "teable".into(),
+                server_name: "teable-srv".into(),
+                remote_base_id: Some("bse1".into()),
+                remote_table_id: None,
+                remote_view_id: None,
+            },
+        )
+        .unwrap();
+        let id = insert_local(&db, &pid, "Tarea B", Some("recB"), None, None);
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE tasks SET external_table_id = 'tblB' WHERE id = ?1",
+                rusqlite::params![id],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let (mut cl, calls) = client(vec![(
+            "teable_update_records",
+            tool_ok(json!({ "ok": true })),
+        )]);
+        let run = execute_sync(&db, &binding, "push", &mut cl, &redactor()).unwrap();
+        assert_eq!(run.status, "success");
+        assert_eq!(run.updated_remote, 1);
+        let calls = calls.borrow();
+        assert_eq!(calls[0].0, "teable_update_records");
+        assert_eq!(calls[0].1["tableId"], "tblB");
+        assert_eq!(calls[0].1["records"][0]["id"], "recB");
     }
 
     #[test]

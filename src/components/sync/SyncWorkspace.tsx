@@ -264,7 +264,13 @@ export function SyncWorkspace(props: SyncWorkspaceProps): JSX.Element {
               </label>
               {remoteFields.map(([name, label, key]) => (
                 <label key={name} htmlFor={'sync-' + name}>{label}
-                  <input id={'sync-' + name} name={name} className={field} placeholder="Opcional" defaultValue={selectedId ? existing?.[key] ?? '' : ''} />
+                  <input
+                    id={'sync-' + name}
+                    name={name}
+                    className={field}
+                    placeholder={name === 'table' ? 'Vacío = todas las tablas' : 'Opcional'}
+                    defaultValue={selectedId ? existing?.[key] ?? '' : ''}
+                  />
                 </label>
               ))}
             </fieldset>
@@ -273,6 +279,9 @@ export function SyncWorkspace(props: SyncWorkspaceProps): JSX.Element {
                 Guardar reemplaza el vínculo actual. Los campos vacíos usarán los valores predeterminados del servidor.
               </p>
             )}
+            <p className="mt-3 text-slate-600">
+              Si dejas Tabla ID vacío se sincronizarán todas las tablas de la base. Vista ID solo aplica cuando indicas una tabla específica.
+            </p>
             {!defaultServer && <p className="mt-3 text-amber-800">Configura un servidor MCP para guardar el vínculo.</p>}
             <button type="submit" className={primary + ' mt-4'} disabled={saving || !defaultServer || !!busy[projectId]}>
               {saving ? 'Guardando...' : 'Guardar vínculo'}

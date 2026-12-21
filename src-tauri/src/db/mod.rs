@@ -15,6 +15,7 @@ const MIGRATION_001: &str = include_str!("migrations/001_create_projects.sql");
 const MIGRATION_002: &str = include_str!("migrations/002_create_tasks.sql");
 const MIGRATION_003: &str = include_str!("migrations/003_create_sync_tables.sql");
 const MIGRATION_004: &str = include_str!("migrations/004_create_orca_links.sql");
+const MIGRATION_005: &str = include_str!("migrations/005_add_task_external_table.sql");
 
 /// Gestor de conexión SQLite local en modo WAL con migraciones versionadas.
 pub struct AppDatabase {
@@ -67,6 +68,12 @@ impl AppDatabase {
             tx.execute_batch("PRAGMA user_version = 4;")?;
             tx.commit()?;
         }
+        if version < 5 {
+            let tx = conn.transaction()?;
+            tx.execute_batch(MIGRATION_005)?;
+            tx.execute_batch("PRAGMA user_version = 5;")?;
+            tx.commit()?;
+        }
 
         Ok(Self {
             conn: Mutex::new(conn),
@@ -87,11 +94,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn open_in_memory_aplica_migracion_4_y_crea_tablas() {
+    fn open_in_memory_aplica_migracion_5_y_crea_tablas() {
         let db = AppDatabase::open_in_memory().expect("abre la base en memoria");
         db.with_conn(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-            assert_eq!(version, 4);
+            assert_eq!(version, 5);
             for table in [
                 "tasks",
                 "project_sync_bindings",
