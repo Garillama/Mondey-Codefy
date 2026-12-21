@@ -25,6 +25,7 @@ vi.mock('../lib/tauri', async () => {
 
 vi.mock('../lib/tasks-ipc', () => ({
   listTasks: vi.fn().mockResolvedValue([]),
+  countProjectTasks: vi.fn().mockResolvedValue(0),
 }));
 
 function makeProject(overrides: Partial<ProjectDto> = {}): ProjectDto {

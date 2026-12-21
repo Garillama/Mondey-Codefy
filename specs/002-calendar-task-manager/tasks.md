@@ -91,9 +91,9 @@
 
 **Independent Test**: Abrir una tarea en el drawer, cambiar estado a `Hecho`, pulsar `"Abrir carpeta"` verificando que invoca `openProjectFolder(task.projectId)`, y verificar en la vista Proyectos que el diálogo de borrado muestra cuántas tareas tiene asociadas el proyecto.
 
-- [ ] T020 [P] [US3] (ChatGPT) Build `TaskDetailDrawer` slide-over panel with inline editing, quick status/priority controls, delete confirmation, and `"Espacio de trabajo local"` project-folder card (`Abrir carpeta` + degraded health warning) in src/components/calendar/TaskDetailDrawer.tsx
-- [ ] T021 [P] [US3] (ChatGPT) Enhance `DeleteProjectDialog` to query `countProjectTasks(project.id)` when opened and display the exact associated task count warning per `FR-012` in src/components/projects/DeleteProjectDialog.tsx
-- [ ] T022 [US3] (Claude Sonnet) Connect selected task state, `updateTask`, `setTaskStatus`, `deleteTask`, and `openProjectFolder` to `TaskDetailDrawer` inside src/components/calendar/CalendarWorkspace.tsx
+- [X] T020 [P] [US3] (ChatGPT) Build `TaskDetailDrawer` slide-over panel with inline editing, quick status/priority controls, delete confirmation, and `"Espacio de trabajo local"` project-folder card (`Abrir carpeta` + degraded health warning) in src/components/calendar/TaskDetailDrawer.tsx
+- [X] T021 [P] [US3] (ChatGPT) Enhance `DeleteProjectDialog` to query `countProjectTasks(project.id)` when opened and display the exact associated task count warning per `FR-012` in src/components/projects/DeleteProjectDialog.tsx
+- [X] T022 [US3] (Claude Sonnet) Connect selected task state, `updateTask`, `setTaskStatus`, `deleteTask`, and `openProjectFolder` to `TaskDetailDrawer` inside src/components/calendar/CalendarWorkspace.tsx
 
 **Checkpoint 4 (Gemini Carbon)**: Ejecutar `cargo check && cargo test && pnpm typecheck && pnpm test --run`.
 

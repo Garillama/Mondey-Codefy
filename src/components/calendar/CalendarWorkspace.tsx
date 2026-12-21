@@ -1,13 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { shiftViewDate } from '../../lib/calendar-dates';
-import { createTask, listTasks, scheduleTask } from '../../lib/tasks-ipc';
-import { parseCommandError } from '../../lib/tauri';
+import {
+  createTask,
+  deleteTask,
+  listTasks,
+  scheduleTask,
+  setTaskStatus,
+  updateTask,
+} from '../../lib/tasks-ipc';
+import { openProjectFolder, parseCommandError } from '../../lib/tauri';
 import type { ProjectDto } from '../../types/project';
-import type { CalendarViewMode, CreateTaskInput, TaskDto } from '../../types/task';
+import type {
+  CalendarViewMode,
+  CreateTaskInput,
+  TaskDto,
+  TaskStatus,
+  UpdateTaskInput,
+} from '../../types/task';
 import { AgendaView } from './AgendaView';
 import { CalendarToolbar } from './CalendarToolbar';
 import { MonthView } from './MonthView';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TaskFormDialog } from './TaskFormDialog';
 import { TimeGridView } from './TimeGridView';
 import { UnscheduledTray } from './UnscheduledTray';
@@ -31,6 +45,8 @@ export function CalendarWorkspace({
   const [formOpen, setFormOpen] = useState(false);
   const [formInitialDate, setFormInitialDate] = useState<string | null>(null);
   const [formInitialStartTime, setFormInitialStartTime] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const selectedTask = selectedTaskId ? (tasks.find((t) => t.id === selectedTaskId) ?? null) : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -97,8 +113,29 @@ export function CalendarWorkspace({
     void handleScheduleTask(taskId, scheduledDate, startTime, endTime);
   }
 
-  // T022 conectará esto al drawer de detalle.
-  const handleTaskClick = useCallback((_task: TaskDto) => {}, []);
+  const handleTaskClick = useCallback((task: TaskDto) => {
+    setSelectedTaskId(task.id);
+  }, []);
+
+  async function handleUpdateTask(input: UpdateTaskInput): Promise<void> {
+    const updated = await updateTask(input);
+    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+  }
+
+  async function handleStatusChange(taskId: string, status: TaskStatus): Promise<void> {
+    const updated = await setTaskStatus(taskId, status);
+    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+  }
+
+  async function handleDeleteTask(taskId: string): Promise<void> {
+    await deleteTask(taskId);
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    setSelectedTaskId((current) => (current === taskId ? null : current));
+  }
+
+  async function handleOpenFolder(projectId: string): Promise<void> {
+    await openProjectFolder(projectId);
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-6">
@@ -173,6 +210,16 @@ export function CalendarWorkspace({
         onClose={() => setFormOpen(false)}
         onGoToProjects={onOpenProjects}
         onSubmit={handleCreateTask}
+      />
+
+      <TaskDetailDrawer
+        task={selectedTask}
+        projects={activeProjects}
+        onClose={() => setSelectedTaskId(null)}
+        onUpdate={handleUpdateTask}
+        onStatusChange={handleStatusChange}
+        onDelete={handleDeleteTask}
+        onOpenFolder={handleOpenFolder}
       />
     </div>
   );
