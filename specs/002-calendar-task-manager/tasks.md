@@ -116,8 +116,8 @@
 
 **Purpose**: Cobertura integral de pruebas de integración frontend y cierre de Quality Gates de la Fase 2.
 
-- [ ] T025 [P] (ChatGPT) Create frontend integration test suite covering default Calendar launch, view switching, task creation, drag-and-drop scheduling via `scheduleTask`, drawer status/folder actions, filters, and project delete task-count warning in src/__tests__/calendar-view.test.tsx
-- [ ] T026 (Gemini Carbon) Run final verification gates (`cargo check`, `cargo test`, `pnpm typecheck`, `pnpm test --run`, `pnpm build`) and validate against specs/002-calendar-task-manager/quickstart.md
+- [X] T025 [P] (ChatGPT) Create frontend integration test suite covering default Calendar launch, view switching, task creation, drag-and-drop scheduling via `scheduleTask`, drawer status/folder actions, filters, and project delete task-count warning in src/__tests__/calendar-view.test.tsx
+- [X] T026 (Gemini Carbon) Run final verification gates (`cargo check`, `cargo test`, `pnpm typecheck`, `pnpm test --run`, `pnpm build`) and validate against specs/002-calendar-task-manager/quickstart.md
 
 ---
 
